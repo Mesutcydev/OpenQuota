@@ -9,9 +9,14 @@ enum KeychainStore {
     /// rename, so keys saved by the old build are still in this keychain —
     /// they are read from the legacy service and copied into the new one.
     private static let legacyService = "ai.openusage.credentials"
+    /// Second secret some providers need, e.g. an AccessKey Secret.
+    private static let extraService = "ai.openquota.credentials.extra"
+
+    static func saveExtra(_ secret: String, for id: UUID) -> Bool { save(secret, for: id, service: extraService) }
+    static func readExtra(for id: UUID) -> String? { readRaw(service: extraService, id: id) }
 
     @discardableResult
-    static func save(_ secret: String, for id: UUID) -> Bool {
+    static func save(_ secret: String, for id: UUID, service: String = service) -> Bool {
         guard let data = secret.data(using: .utf8) else { return false }
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
@@ -59,7 +64,7 @@ enum KeychainStore {
     }
 
     static func delete(for id: UUID) {
-        for name in [service, legacyService] {
+        for name in [service, legacyService, extraService] {
             let query: [String: Any] = [
                 kSecClass as String: kSecClassGenericPassword,
                 kSecAttrService as String: name,

@@ -2,7 +2,7 @@ import SwiftUI
 
 // MARK: - Provider glyph
 
-/// Provider mark: the provider's symbol in its brand tint on a soft wash of
+/// Provider mark: the provider's logo in its brand tint on a soft wash of
 /// the same colour. Identity without a wall of saturated tiles.
 struct ProviderGlyph: View {
     let descriptor: ProviderDescriptor
@@ -16,8 +16,7 @@ struct ProviderGlyph: View {
             .fill(descriptor.tint.opacity(Theme.Wash.opacity(scheme)))
             .overlay { shape.strokeBorder(descriptor.tint.opacity(scheme == .dark ? 0.22 : 0.14), lineWidth: 0.75) }
             .overlay(
-                Image(systemName: descriptor.symbol)
-                    .font(.system(size: size * 0.44, weight: .semibold))
+                ProviderMark(providerID: descriptor.id, symbol: descriptor.symbol, size: size * 0.54)
                     .foregroundStyle(descriptor.tint))
             .frame(width: size, height: size)
             .accessibilityHidden(true)
@@ -150,7 +149,7 @@ struct StatTile: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.Space.xs) {
-            Text(metric.title)
+            Text(metric.leadTitle)
                 .font(.caption)
                 .foregroundStyle(Theme.inkSecondary)
                 .lineLimit(1)
@@ -308,7 +307,7 @@ enum MetricText {
 
     /// "Credits left of $50.00 · key credit limit"
     static func caption(_ metric: UsageMetric) -> String {
-        var parts = [metric.title]
+        var parts = [metric.leadTitle]
         if let limit = metric.limit, metric.unit != .percent {
             parts.append("of \(Format.value(limit, unit: metric.unit, currencyCode: metric.currencyCode))")
         }

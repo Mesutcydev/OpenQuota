@@ -17,7 +17,7 @@ enum LiveActivities {
         let value = headline.unit == .percent
             ? "\(Int((fraction * 100).rounded()))%"
             : MetricText.value(headline)
-        return .init(fraction: fraction, valueText: value, title: headline.title,
+        return .init(fraction: fraction, valueText: value, title: headline.leadTitle,
                      resetsAt: headline.resetsAt, paceText: pace?.text(),
                      updatedAt: snapshot.fetchedAt)
     }
@@ -29,7 +29,9 @@ enum LiveActivities {
               let state = state(for: snapshot, pace: pace) else { return false }
         let attributes = UsageActivityAttributes(
             accountID: account.id, nickname: account.nickname,
-            providerName: descriptor.name, tintHex: descriptor.tintHex)
+            providerName: descriptor.name, tintHex: descriptor.tintHex,
+            tintHexDark: descriptor.tintHexDark,
+            providerID: descriptor.id, symbol: descriptor.symbol)
         let content = ActivityContent(state: state, staleDate: staleDate(state))
         return (try? Activity.request(attributes: attributes, content: content)) != nil
     }

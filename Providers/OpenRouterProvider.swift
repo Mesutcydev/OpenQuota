@@ -9,7 +9,8 @@ struct OpenRouterProvider: UsageProvider {
         name: "OpenRouter",
         subtitle: "Credit balance, rolling usage, free-tier requests",
         symbol: "arrow.triangle.branch",
-        tintHex: "6366F1",
+        tintHex: "18181B",
+        tintHexDark: "C8FF00",
         credentialTitle: "API key",
         credentialHint: "sk-or-v1-…",
         keyPrefix: "sk-or",
@@ -58,7 +59,7 @@ struct OpenRouterProvider: UsageProvider {
                 limit: limit,
                 remaining: payload.limitRemaining,
                 unit: .usd,
-                resetsAt: payload.limitReset.flatMap(Self.parseReset),
+                resetsAt: payload.limitReset.flatMap { Self.parseReset($0) },
                 caption: "key credit limit",
                 isHeadline: true))
         } else {
@@ -102,24 +103,25 @@ struct OpenRouterProvider: UsageProvider {
     }
 
     /// `limit_reset` is documented only as a string, and in practice is either
-    /// an ISO timestamp or a coarse window name like "daily".
-    private static func parseReset(_ raw: String) -> Date? {
+    /// an ISO timestamp or a coarse window name like "daily". Those windows
+    /// turn over at midnight UTC, with weeks running Monday to Sunday.
+    static func parseReset(_ raw: String, now: Date = Date()) -> Date? {
         let formatter = ISO8601DateFormatter()
         formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
         if let date = formatter.date(from: raw) { return date }
         formatter.formatOptions = [.withInternetDateTime]
         if let date = formatter.date(from: raw) { return date }
 
-        let calendar = Calendar.current
+        let calendar = BillingMonth.utc
         switch raw.lowercased() {
         case "daily": return calendar.nextDate(
-            after: Date(), matching: DateComponents(hour: 0, minute: 0),
+            after: now, matching: DateComponents(hour: 0, minute: 0),
             matchingPolicy: .nextTime)
         case "weekly": return calendar.nextDate(
-            after: Date(), matching: DateComponents(hour: 0, minute: 0, weekday: 1),
+            after: now, matching: DateComponents(hour: 0, minute: 0, weekday: 2),
             matchingPolicy: .nextTime)
         case "monthly": return calendar.nextDate(
-            after: Date(), matching: DateComponents(day: 1, hour: 0, minute: 0),
+            after: now, matching: DateComponents(day: 1, hour: 0, minute: 0),
             matchingPolicy: .nextTime)
         default: return nil
         }

@@ -11,7 +11,8 @@ struct AnthropicProvider: UsageProvider {
         name: "Anthropic",
         subtitle: "Organization spend and token usage",
         symbol: "sparkle",
-        tintHex: "D97757",
+        tintHex: "141413",
+        tintHexDark: "F0EEE6",
         credentialTitle: "Admin API key",
         credentialHint: "sk-ant-admin…",
         keyPrefix: "sk-ant-admin",
@@ -196,6 +197,8 @@ struct AnthropicProvider: UsageProvider {
     static func monthLabel(_ date: Date) -> String {
         let formatter = DateFormatter()
         formatter.dateFormat = "MMM d"
+        // A UTC month start is still the previous day west of UTC.
+        formatter.timeZone = TimeZone(identifier: "UTC")
         return formatter.string(from: date)
     }
 }

@@ -1,5 +1,23 @@
 import Foundation
 
+// MARK: - Billing month
+
+/// Providers bill by the UTC month; budgets and the calendar here follow the
+/// device's.
+enum BillingMonth {
+    static let utc: Calendar = {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "UTC")!
+        return calendar
+    }()
+
+    /// False in the hours around the 1st when it is already (or still) another
+    /// month in UTC: a month-to-date figure would land in the wrong month.
+    static func isSettled(_ date: Date, calendar: Calendar = .current) -> Bool {
+        calendar.component(.month, from: date) == utc.component(.month, from: date)
+    }
+}
+
 // MARK: - Spend ledger
 
 /// Day-by-day spend, reconstructed from the month-to-date figure providers
@@ -8,8 +26,9 @@ import Foundation
 /// Providers only give a running month total, so the ledger keeps the last
 /// month-to-date value seen on each calendar day per account; a day's spend is
 /// the rise since the previous recorded day. That makes daily spend survive
-/// missed days (the rise lands on the next day read) and month rollovers (a
-/// new month starts from zero).
+/// missed days (the rise is spread evenly over them, so a weekend away does
+/// not read as a Monday spike) and month rollovers (a new month starts from
+/// zero).
 struct SpendLedger: Codable, Hashable {
     /// accountID → "yyyy-MM-dd" → month-to-date USD at the day's last read.
     var mtd: [UUID: [String: Double]] = [:]
@@ -41,15 +60,24 @@ struct SpendLedger: Codable, Hashable {
         var previous: (Date, Double)?
         for (day, value) in ordered {
             defer { previous = (day, value) }
-            let sameMonth = previous.map { calendar.isDate($0.0, equalTo: day, toGranularity: .month) } ?? false
-            if sameMonth, let previous {
-                result.append(DaySpend(day: day, amount: max(value - previous.1, 0)))
+            let start: Date, base: Double
+            if let previous, calendar.isDate(previous.0, equalTo: day, toGranularity: .month) {
+                start = calendar.date(byAdding: .day, value: 1, to: previous.0) ?? day
+                base = previous.1
             } else if previous != nil || calendar.component(.day, from: day) == 1 {
-                // New month: everything so far this month landed by today.
-                result.append(DaySpend(day: day, amount: max(value, 0)))
+                start = calendar.dateInterval(of: .month, for: day)?.start ?? day
+                base = 0
+            } else {
+                // The very first reading mid-month has no baseline; the month's
+                // earlier spend would show as one fake spike, so it is skipped.
+                continue
             }
-            // The very first reading mid-month has no baseline; the month's
-            // earlier spend would show as one fake spike, so it is skipped.
+            let count = max((calendar.dateComponents([.day], from: start, to: day).day ?? 0) + 1, 1)
+            let amount = max(value - base, 0) / Double(count)
+            for offset in 0..<count {
+                result.append(DaySpend(day: calendar.date(byAdding: .day, value: offset, to: start) ?? day,
+                                       amount: amount))
+            }
         }
         return result
     }

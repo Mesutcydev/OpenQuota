@@ -17,7 +17,7 @@ struct AlibabaTokenPlanProvider: UsageProvider {
         credentialTitle: "Session cookie",
         credentialHint: "Pasted automatically after sign-in",
         keyPrefix: nil,
-        category: .limits,
+        category: .plan,
         docsURL: URL(string: "https://modelstudio.console.alibabacloud.com"),
         caveat: "Personal/Solo Token Plan quota is only exposed through the "
               + "console session, so this provider signs in on the console. "
@@ -80,13 +80,13 @@ struct AlibabaTokenPlanProvider: UsageProvider {
                 let used = pct * ceiling
                 metrics.append(UsageMetric(
                     id: id, title: title, used: used, limit: ceiling,
-                    remaining: ceiling - used, unit: .requests,
-                    resetsAt: resetDate, caption: "Credits used", isHeadline: headline))
+                    remaining: ceiling - used, unit: .credits,
+                    resetsAt: resetDate, caption: "plan credits", isHeadline: headline))
             } else {
                 metrics.append(UsageMetric(
                     id: id, title: title, used: pct * 100, limit: 100,
                     remaining: (1 - pct) * 100, unit: .percent,
-                    resetsAt: resetDate, caption: "fraction consumed", isHeadline: headline))
+                    resetsAt: resetDate, caption: "credits used", isHeadline: headline))
             }
         }
 

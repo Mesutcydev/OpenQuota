@@ -8,7 +8,7 @@ struct ElevenLabsProvider: UsageProvider {
         subtitle: "Voice credits left this cycle",
         symbol: "waveform",
         tintHex: "1F1F1F",
-        tintHexDark: "8A8A8E",
+        tintHexDark: "F2F2F4",
         credentialTitle: "API key",
         credentialHint: "sk_…",
         keyPrefix: "sk_",

@@ -35,7 +35,6 @@ struct LiteLLMProvider: UsageProvider {
         var metrics = [UsageMetric(
             id: "spend", title: "Spend", used: spend,
             limit: (budget ?? 0) > 0 ? budget : nil,
-            remaining: budget.map { max($0 - spend, 0) },
             unit: .usd, resetsAt: reset,
             caption: budget == nil ? "no budget set" : (info["budget_duration"] as? String).map { "budget per \($0)" },
             isHeadline: true)]

@@ -9,8 +9,8 @@ settings:
   base:
     SWIFT_VERSION: "5.0"
     SWIFT_STRICT_CONCURRENCY: minimal
-    MARKETING_VERSION: "1.1.2"
-    CURRENT_PROJECT_VERSION: "8"
+    MARKETING_VERSION: "1.2.0"
+    CURRENT_PROJECT_VERSION: "10"
     CODE_SIGN_STYLE: Automatic
     ENABLE_USER_SCRIPT_SANDBOXING: NO
 
@@ -47,7 +47,7 @@ targets:
       - path: WidgetData.swift
       - path: Models/UsageModels.swift
       - path: Models/Formatting.swift
-      - path: Shared/SharedIntents.swift
+      - path: Shared
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: ai.openquota.app.widgets
@@ -56,6 +56,18 @@ targets:
         CODE_SIGN_ENTITLEMENTS: Widgets/Widgets.entitlements
         TARGETED_DEVICE_FAMILY: "1"
 
+  OpenQuotaTests:
+    type: bundle.unit-test
+    platform: iOS
+    dependencies:
+      - target: OpenQuota
+    sources:
+      - path: Tests
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: ai.openquota.app.tests
+        GENERATE_INFOPLIST_FILE: YES
+
 schemes:
   OpenQuota:
     build:
@@ -63,3 +75,5 @@ schemes:
         OpenQuota: release
     run:
       config: Debug
+    test:
+      targets: [OpenQuotaTests]

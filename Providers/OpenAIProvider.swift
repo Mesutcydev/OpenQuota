@@ -8,7 +8,8 @@ struct OpenAIProvider: UsageProvider {
         name: "OpenAI",
         subtitle: "Organization spend and token usage",
         symbol: "circle.hexagongrid",
-        tintHex: "10A37F",
+        tintHex: "0D0D0D",
+        tintHexDark: "F2F2F4",
         credentialTitle: "Admin API key",
         credentialHint: "sk-admin-…",
         keyPrefix: "sk-admin",
@@ -117,7 +118,7 @@ struct OpenAIProvider: UsageProvider {
                 unit: .usd, currencyCode: summary.currency,
                 caption: "since \(AnthropicProvider.monthLabel(monthStart))", isHeadline: true),
             UsageMetric(
-                id: "today-cost", title: "Today", used: summary.todayTotal,
+                id: "today-cost", title: "Today (UTC)", used: summary.todayTotal,
                 unit: .usd, currencyCode: summary.currency),
             UsageMetric(
                 id: "week-cost", title: "Last 7 days", used: summary.weekTotal,

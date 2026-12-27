@@ -1,5 +1,6 @@
 import Foundation
 import Observation
+import UIKit
 import UserNotifications
 import WidgetKit
 
@@ -115,7 +116,7 @@ final class AppModel {
 
     var settings: Settings {
         didSet {
-            if !DemoData.isEnabled { Persistence.save(settings, to: "settings.json") }
+            Persistence.save(settings, to: "settings.json")
             if oldValue.monthlyBudget != settings.monthlyBudget { pushWidget() }
         }
     }
@@ -125,6 +126,9 @@ final class AppModel {
     private var alertStamps: Set<String> = []
     /// "budget-<scope>-<yyyy-MM>-<level>" stamps, kept for the current month.
     private var budgetStamps: Set<String> = []
+    /// Alerts go out one after another, so a first permission prompt is
+    /// answered before the next alert is considered.
+    private var alertTask: Task<Void, Never>?
 
     init() {
         if DemoData.isEnabled {
@@ -153,7 +157,7 @@ final class AppModel {
         alertStamps = Persistence.load(Set<String>.self, from: "alerts.json") ?? []
         budgetStamps = Persistence.load(Set<String>.self, from: "budget-alerts.json") ?? []
         ledger = Persistence.load(SpendLedger.self, from: "ledger.json") ?? SpendLedger()
-        WatchSync.shared.start()
+        moveSecretsToKeychain()
         lastRefreshedAt = snapshots.values.map(\.fetchedAt).max()
         for account in accounts { states[account.id] = .idle }
         pruneAlertStamps()
@@ -215,13 +219,16 @@ final class AppModel {
 
         let descriptor = provider.descriptor
         let trimmedName = nickname.trimmingCharacters(in: .whitespacesAndNewlines)
+        let secret = descriptor.extraField?.isSecret == true ? trimmedExtra : nil
         let fallbackName = reading.label.flatMap { $0.isEmpty ? nil : $0 } ?? descriptor.name
         let account = Account(
             providerID: providerID,
             nickname: trimmedName.isEmpty ? fallbackName : trimmedName,
-            extraValue: trimmedExtra)
+            extraValue: secret == nil ? trimmedExtra : nil)
 
-        guard KeychainStore.save(trimmedKey, for: account.id) else {
+        guard KeychainStore.save(trimmedKey, for: account.id),
+              secret.map({ KeychainStore.saveExtra($0, for: account.id) }) ?? true else {
+            KeychainStore.delete(for: account.id)
             throw ProviderError.message("Could not save the key to the keychain.")
         }
 
@@ -234,17 +241,40 @@ final class AppModel {
 
     /// Swaps in a new key for an existing account, keeping its history and
     /// position. Validated before the old key is overwritten.
-    func replaceKey(for account: Account, with key: String) async throws {
+    func replaceKey(for account: Account, with key: String, extra newExtra: String? = nil) async throws {
         guard let provider = ProviderRegistry.provider(id: account.providerID) else {
             throw ProviderError.message("Unknown provider.")
         }
         let trimmed = key.trimmingCharacters(in: .whitespacesAndNewlines)
-        let reading = try await provider.fetch(key: trimmed, extra: account.extraValue)
-        guard KeychainStore.save(trimmed, for: account.id) else {
+        let secret = newExtra?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let reading = try await provider.fetch(key: trimmed, extra: secret ?? extra(for: account))
+        guard secret.map({ KeychainStore.saveExtra($0, for: account.id) }) ?? true,
+              KeychainStore.save(trimmed, for: account.id) else {
             throw ProviderError.message("Could not save the key to the keychain.")
         }
         apply(reading: reading, to: account)
         pushWidget()
+    }
+
+    /// The provider's second value: a secret from the keychain, else the plain
+    /// setting stored with the account.
+    private func extra(for account: Account) -> String? {
+        KeychainStore.readExtra(for: account.id) ?? account.extraValue
+    }
+
+    /// Early 1.2.0 builds kept the AccessKey Secret in accounts.json, under the
+    /// id that now means the sign-in version of the same plan.
+    private func moveSecretsToKeychain() {
+        for index in accounts.indices {
+            guard let value = accounts[index].extraValue else { continue }
+            if accounts[index].providerID == "alibaba-token-plan" {
+                accounts[index].providerID = "alibaba-token-plan-key"
+            }
+            guard ProviderRegistry.descriptor(id: accounts[index].providerID).extraField?.isSecret == true,
+                  KeychainStore.saveExtra(value, for: accounts[index].id) else { continue }
+            accounts[index].extraValue = nil
+            persistAccounts()
+        }
     }
 
     func remove(_ account: Account) {
@@ -346,7 +376,12 @@ final class AppModel {
             return false
         }
         guard let key = KeychainStore.read(for: account.id) else {
-            states[account.id] = .failed("Key missing from keychain. Replace the key to reconnect.")
+            if UIApplication.shared.isProtectedDataAvailable {
+                states[account.id] = .failed("Key missing from keychain. Replace the key to reconnect.")
+            } else {
+                // The keychain stays closed until the first unlock after a restart.
+                restoreState(account)
+            }
             return false
         }
         if markLoading {
@@ -362,7 +397,7 @@ final class AppModel {
         }
 
         do {
-            let reading = try await provider.fetch(key: key, extra: account.extraValue)
+            let reading = try await provider.fetch(key: key, extra: extra(for: account))
             if let renewed = reading.renewedCredential, renewed != key {
                 KeychainStore.save(renewed, for: account.id)
             }
@@ -371,9 +406,7 @@ final class AppModel {
         } catch is CancellationError {
             // Cancellation is control flow, not a provider fault. Never park
             // the card on `.loading`: fall back to the last good reading.
-            if accounts.contains(where: { $0.id == account.id }) {
-                states[account.id] = snapshots[account.id].map(AccountState.loaded) ?? .idle
-            }
+            restoreState(account)
             return false
         } catch {
             guard accounts.contains(where: { $0.id == account.id }) else { return false }
@@ -382,6 +415,12 @@ final class AppModel {
             states[account.id] = .failed(message)
             return false
         }
+    }
+
+    /// Back to the last good reading, for a read that never happened.
+    private func restoreState(_ account: Account) {
+        guard accounts.contains(where: { $0.id == account.id }) else { return }
+        states[account.id] = snapshots[account.id].map(AccountState.loaded) ?? .idle
     }
 
     private func apply(reading: ProviderReading, to account: Account) {
@@ -432,13 +471,11 @@ final class AppModel {
 
     /// Month-to-date USD spend the account reports, if any.
     nonisolated static func monthToDate(_ snapshot: UsageSnapshot) -> Double? {
-        snapshot.metrics.first {
-            BoardSummary.spendIDs.contains($0.id) && $0.unit == .usd && ($0.currencyCode ?? "USD") == "USD"
-        }?.used
+        BoardSummary.monthToDate(snapshot)
     }
 
     private func recordSpend(_ snapshot: UsageSnapshot, for account: Account) {
-        guard let mtd = Self.monthToDate(snapshot) else { return }
+        guard let mtd = Self.monthToDate(snapshot), BillingMonth.isSettled(snapshot.fetchedAt) else { return }
         ledger.record(account: account.id, monthToDate: mtd, at: snapshot.fetchedAt)
         ledger.prune()
         persistLedger()
@@ -475,24 +512,67 @@ final class AppModel {
         guard settings.alertsEnabled, !DemoData.isEnabled,
               let headline = snapshot.headline,
               let fraction = headline.fraction,
-              fraction >= settings.alertThreshold
+              fraction >= settings.alertThreshold,
+              let stamp = Self.thresholdStamp(account: account.id, metric: headline, sent: alertStamps)
         else { return }
 
-        let day = Int(Calendar.current.startOfDay(for: Date()).timeIntervalSince1970)
-        let stamp = "\(account.id.uuidString)-\(day)"
-        guard !alertStamps.contains(stamp) else { return }
-        alertStamps.insert(stamp)
-        Persistence.save(alertStamps, to: "alerts.json")
-
-        let content = UNMutableNotificationContent()
-        content.title = account.nickname
-        content.body = "\(headline.title) — \(Int((fraction * 100).rounded()))% used."
-        content.sound = .default
-        content.userInfo = ["accountID": account.id.uuidString]
-        content.threadIdentifier = account.id.uuidString
-        UNUserNotificationCenter.current().add(
-            UNNotificationRequest(identifier: stamp, content: content, trigger: nil))
+        notify(title: account.nickname, body: "\(headline.title) — \(Int((fraction * 100).rounded()))% used.",
+               account: account.id, stamp: stamp, in: \.alertStamps)
     }
+
+    /// The stamp for a threshold alert, or nil when it was already sent. One
+    /// per limit window: a second 5-hour window on the same day is news again.
+    /// Per-minute rate limits, and limits that never reset, get one a day.
+    static func thresholdStamp(account: UUID, metric: UsageMetric, sent: Set<String>, now: Date = Date()) -> String? {
+        let day = Calendar.current.startOfDay(for: now)
+        let period = metric.id.hasPrefix("ratelimit-") ? day : metric.resetsAt ?? day
+        let time = Int(period.timeIntervalSince1970)
+        let prefix = "\(account.uuidString)-\(metric.id)-"
+        // Some providers restate the same reset a few seconds apart.
+        let wasSent = sent.contains {
+            $0.hasPrefix(prefix) && abs((Int($0.dropFirst(prefix.count)) ?? 0) - time) < 1800
+        }
+        return wasSent ? nil : prefix + String(time)
+    }
+
+    /// Sends an alert once per stamp. The stamp only sticks when iOS accepted
+    /// the alert, so one that could not be shown is tried again next refresh.
+    private func notify(title: String, body: String, account: UUID? = nil, stamp: String,
+                        in stamps: ReferenceWritableKeyPath<AppModel, Set<String>>) {
+        guard !self[keyPath: stamps].contains(stamp) else { return }
+        self[keyPath: stamps].insert(stamp)
+        let content = UNMutableNotificationContent()
+        content.title = title
+        content.body = body
+        content.sound = .default
+        if let account {
+            content.userInfo = ["accountID": account.uuidString]
+            content.threadIdentifier = account.uuidString
+        }
+        alertTask = Task { [previous = alertTask] in
+            await previous?.value
+            if await !deliver(content, id: stamp) { self[keyPath: stamps].remove(stamp) }
+            Persistence.save(alertStamps, to: "alerts.json")
+            Persistence.save(budgetStamps, to: "budget-alerts.json")
+        }
+    }
+
+    private func deliver(_ content: UNNotificationContent, id: String) async -> Bool {
+        let center = UNUserNotificationCenter.current()
+        switch await center.notificationSettings().authorizationStatus {
+        case .denied: return false
+        case .notDetermined:
+            // Budget and spike alerts are on by default, so the first one due
+            // is the moment to ask — if there is anyone looking.
+            guard UIApplication.shared.applicationState == .active,
+                  await requestAlertPermission() else { return false }
+        default: break
+        }
+        return (try? await center.add(UNNotificationRequest(identifier: id, content: content, trigger: nil))) != nil
+    }
+
+    /// Waits for queued alerts, so a background refresh is not suspended first.
+    func finishAlerts() async { await alertTask?.value }
 
     /// Queues a local notification for the moment the headline allowance
     /// resets — only when the window was meaningfully used, since "your
@@ -525,7 +605,7 @@ final class AppModel {
 
     /// Fires once per budget, level and month: at 80% used and when over.
     private func checkBudgets() {
-        guard settings.budgetAlertsEnabled, !DemoData.isEnabled else { return }
+        guard settings.budgetAlertsEnabled, !DemoData.isEnabled, BillingMonth.isSettled(Date()) else { return }
         let month = String(SpendLedger.key(Date()).prefix(7))
         var scopes: [(id: String, name: String, status: BudgetStatus)] = []
         let summary = BoardSummary(accounts: accounts, snapshots: snapshots)
@@ -541,17 +621,11 @@ final class AppModel {
             let level = scope.status.fraction >= 1 ? 100 : (scope.status.fraction >= 0.8 ? 80 : 0)
             guard level > 0 else { continue }
             let stamp = "budget-\(scope.id)-\(month)-\(level)"
-            guard !budgetStamps.contains(stamp) else { continue }
-            budgetStamps.insert(stamp)
-            let content = UNMutableNotificationContent()
-            content.title = "\(scope.name) budget"
-            content.body = level == 100
+            let body = level == 100
                 ? "Over budget: \(Format.currency(scope.status.spent)) of \(Format.currency(scope.status.budget)) this month."
                 : "\(Int((scope.status.fraction * 100).rounded()))% of the \(Format.currency(scope.status.budget)) budget used — \(scope.status.projectionText)."
-            content.sound = .default
-            if scope.id != "all" { content.userInfo = ["accountID": scope.id] }
-            UNUserNotificationCenter.current().add(
-                UNNotificationRequest(identifier: stamp, content: content, trigger: nil))
+            notify(title: "\(scope.name) budget", body: body, account: UUID(uuidString: scope.id),
+                   stamp: stamp, in: \.budgetStamps)
         }
         budgetStamps = budgetStamps.filter { $0.contains("-\(month)-") }
         Persistence.save(budgetStamps, to: "budget-alerts.json")
@@ -562,15 +636,8 @@ final class AppModel {
         guard settings.spikeAlertsEnabled, !DemoData.isEnabled, let spike else { return }
         let day = Int(Calendar.current.startOfDay(for: Date()).timeIntervalSince1970)
         let stamp = "spike-\(day)"
-        guard !alertStamps.contains(stamp) else { return }
-        alertStamps.insert(stamp)
-        Persistence.save(alertStamps, to: "alerts.json")
-        let content = UNMutableNotificationContent()
-        content.title = "Spend spike"
-        content.body = "\(Format.currency(spike.today)) spent today — \(spike.ratioText) (\(Format.currency(spike.usual)) a day)."
-        content.sound = .default
-        UNUserNotificationCenter.current().add(
-            UNNotificationRequest(identifier: stamp, content: content, trigger: nil))
+        notify(title: "Spend spike", body: "\(Format.currency(spike.today)) spent today — \(spike.ratioText) (\(Format.currency(spike.usual)) a day).",
+               stamp: stamp, in: \.alertStamps)
     }
 
     /// Clears every queued reset alert, used when the setting is turned off.
@@ -592,27 +659,23 @@ final class AppModel {
         }
     }
 
+    @discardableResult
     func requestAlertPermission() async -> Bool {
-        let granted = (try? await UNUserNotificationCenter.current()
+        (try? await UNUserNotificationCenter.current()
             .requestAuthorization(options: [.alert, .sound, .badge])) ?? false
-        if !granted { settings.alertsEnabled = false }
-        return granted
     }
 
     // MARK: - Persistence
 
     private func persistAccounts() {
-        guard !DemoData.isEnabled else { return }
         Persistence.save(accounts, to: "accounts.json")
     }
 
     private func persistLedger() {
-        guard !DemoData.isEnabled else { return }
         Persistence.save(ledger, to: "ledger.json")
     }
 
     private func persistSnapshots() {
-        guard !DemoData.isEnabled else { return }
         Persistence.save(snapshots, to: "snapshots.json")
     }
 
@@ -623,7 +686,10 @@ final class AppModel {
             accounts: accounts,
             snapshots: snapshots,
             namer: { ProviderRegistry.descriptor(id: $0).name },
-            tintFor: { ProviderRegistry.descriptor(id: $0).tintHex },
+            styleFor: {
+                let descriptor = ProviderRegistry.descriptor(id: $0)
+                return (descriptor.tintHex, descriptor.tintHexDark, descriptor.symbol)
+            },
             paceFor: { id in self.account(id: id).flatMap { self.pace(for: $0)?.text() } })
         var withSpend = board
         let summary = BoardSummary(accounts: accounts, snapshots: snapshots)
@@ -643,7 +709,6 @@ final class AppModel {
         // board leaves the widget stale later in the day.
         guard withSpend != WidgetStore.load() else { return }
         WidgetStore.save(withSpend)
-        WatchSync.shared.send(withSpend)
         WidgetCenter.shared.reloadAllTimelines()
     }
 }

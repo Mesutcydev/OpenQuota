@@ -14,7 +14,7 @@ struct TogetherProvider: UsageProvider {
         name: "Together AI",
         subtitle: "Organization spend this month",
         symbol: "square.stack.3d.up",
-        tintHex: "0F6FFF",
+        tintHex: "FC4C02",
         credentialTitle: "API key",
         credentialHint: "Your Together API key",
         keyPrefix: nil,

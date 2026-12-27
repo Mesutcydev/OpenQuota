@@ -212,7 +212,7 @@ struct SpendHeatmap: View {
             if reduceMotion { shown = true } else { withAnimation(.settle) { shown = true } }
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Daily spend, last \(weeks) weeks: \(Format.currency(total)) in total")
+        .accessibilityLabel("Daily spend, last \(weeks) weeks: \(hidesAmounts ? "amounts hidden" : "\(Format.currency(total)) in total")")
     }
 
     private func square(_ day: Date, amount: Double?, top: Double, today: Date, delay: Double) -> some View {
@@ -339,12 +339,29 @@ struct BudgetEditor: View {
     let current: Double?
     let onSave: (Double?) -> Void
 
+    @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
     @State private var text = ""
     @FocusState private var focused: Bool
 
-    private var value: Double? {
-        Double(text.replacingOccurrences(of: ",", with: ".").filter { "0123456789.".contains($0) })
+    private var value: Double? { Self.parse(text) }
+
+    /// Reads "1,000.50", "1.000,50", "1000,5" and "1.000" alike: the last
+    /// separator is the decimal point unless exactly three digits follow it.
+    static func parse(_ text: String) -> Double? {
+        let digits = text.filter { "0123456789.,".contains($0) }
+        guard let last = digits.lastIndex(where: { $0 == "." || $0 == "," }) else { return Double(digits) }
+        let whole = digits[..<last].filter(\.isNumber)
+        let fraction = digits[digits.index(after: last)...]
+        return fraction.count == 3 ? Double(whole + fraction) : Double("\(whole).\(fraction)")
+    }
+
+    private func save() {
+        let budget = value.flatMap { $0 > 0 ? $0 : nil }
+        onSave(budget)
+        // The moment a budget exists is the moment its alerts make sense.
+        if budget != nil, model.settings.budgetAlertsEnabled { Task { await model.requestAlertPermission() } }
+        dismiss()
     }
 
     var body: some View {
@@ -377,7 +394,7 @@ struct BudgetEditor: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Save") { onSave(value.flatMap { $0 > 0 ? $0 : nil }); dismiss() }
+                    Button("Save", action: save)
                         .disabled(value == nil && !text.isEmpty)
                 }
                 if current != nil {

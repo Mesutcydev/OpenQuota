@@ -20,6 +20,11 @@ struct WidgetEntry: Codable, Hashable, Identifiable {
     var fraction: Double?
     /// Brand colour for the row, as RRGGBB.
     var tintHex: String? = nil
+    /// Lifted variant for dark mode, for near-black brands.
+    var tintHexDark: String? = nil
+    /// Names the provider's logo; `symbol` stands in when there is none.
+    var providerID: String? = nil
+    var symbol: String? = nil
     /// The account's headline figure, preformatted by the app.
     var headlineText: String? = nil
     var headlineTitle: String? = nil
@@ -70,7 +75,7 @@ struct WidgetBoard: Codable, Hashable {
                 : (metric.displayValue.map {
                     Format.value($0, unit: metric.unit, currencyCode: metric.currencyCode)
                 } ?? "\(Int((fraction * 100).rounded()))%")
-            return WidgetWindow(id: metric.id, title: metric.title, fraction: fraction,
+            return WidgetWindow(id: metric.id, title: metric.leadTitle, fraction: fraction,
                                 valueText: value, resetsAt: metric.resetsAt)
         }
     }
@@ -83,7 +88,7 @@ struct WidgetBoard: Codable, Hashable {
         accounts: [Account],
         snapshots: [UUID: UsageSnapshot],
         namer: (String) -> String,
-        tintFor: (String) -> String? = { _ in nil },
+        styleFor: (String) -> (tint: String, tintDark: String?, symbol: String)? = { _ in nil },
         paceFor: (UUID) -> String? = { _ in nil },
         fallbackDate: Date = Date()
     ) -> WidgetBoard {
@@ -92,19 +97,23 @@ struct WidgetBoard: Codable, Hashable {
             guard let snapshot = snapshots[account.id] else { return nil }
             dates.append(snapshot.fetchedAt)
             let headline = snapshot.headline
+            let style = styleFor(account.providerID)
             return WidgetEntry(
                 id: account.id,
                 nickname: account.nickname,
                 providerName: namer(account.providerID),
                 creditLeft: snapshot.metrics.usdCreditRemaining,
                 fraction: headline?.fraction,
-                tintHex: tintFor(account.providerID),
+                tintHex: style?.tint,
+                tintHexDark: style?.tintDark,
+                providerID: account.providerID,
+                symbol: style?.symbol,
                 headlineText: headline.flatMap { metric in
                     metric.displayValue.map {
                         Format.value($0, unit: metric.unit, currencyCode: metric.currencyCode)
                     }
                 },
-                headlineTitle: headline?.title,
+                headlineTitle: headline?.leadTitle,
                 paceText: paceFor(account.id),
                 resetsAt: headline?.resetsAt,
                 windows: Self.windows(snapshot))
@@ -121,7 +130,13 @@ struct WidgetBoard: Codable, Hashable {
 /// App Group `UserDefaults`, which is the only container both the app and
 /// the extension can read.
 enum WidgetStore {
-    static let appGroupID = "group.ai.openquota.shared"
+    /// Sideloading tools rename the App Group to fit the signer's team and list
+    /// the result under `ALTAppGroups`; the original name opens nothing there.
+    static let appGroupID: String = {
+        let base = "group.ai.openquota.shared"
+        let renamed = Bundle.main.object(forInfoDictionaryKey: "ALTAppGroups") as? [String]
+        return renamed?.first { $0.hasPrefix(base) } ?? base
+    }()
     private static let key = "widgetBoard"
 
     private static var defaults: UserDefaults? {
@@ -138,9 +153,9 @@ enum WidgetStore {
         return try? JSONDecoder().decode(WidgetBoard.self, from: data)
     }
 
-    /// Shown by the widget's placeholder and gallery, and before the first
-    /// app refresh: one account per state the design has to carry — calm,
-    /// watch, critical, and a balance with no limit.
+    /// Shown by the widget's placeholder and gallery only: one account per
+    /// state the design has to carry — calm, watch, critical, and a balance
+    /// with no limit.
     static let sample: WidgetBoard = {
         let now = Date()
         return WidgetBoard(
@@ -148,7 +163,7 @@ enum WidgetStore {
             entries: [
                 WidgetEntry(
                     id: UUID(), nickname: "Claude Max", providerName: "Claude",
-                    creditLeft: nil, fraction: 0.64, tintHex: "D97757",
+                    creditLeft: nil, fraction: 0.64, tintHex: "D97757", providerID: "claude-plan",
                     headlineText: "64%", headlineTitle: "5-hour window",
                     resetsAt: now.addingTimeInterval(2 * 3600 + 840),
                     windows: [
@@ -159,26 +174,31 @@ enum WidgetStore {
                     ]),
                 WidgetEntry(
                     id: UUID(), nickname: "Personal key", providerName: "OpenRouter",
-                    creditLeft: 8.82, fraction: 0.82, tintHex: "6467F2",
-                    headlineText: "$8.82", headlineTitle: "Credits left",
+                    creditLeft: 8.82, fraction: 0.82, tintHex: "18181B", tintHexDark: "C8FF00",
+                    providerID: "openrouter",
+                    headlineText: Format.currency(8.82), headlineTitle: "Credits left",
                     windows: [WidgetWindow(id: "credit", title: "Credit used", fraction: 0.82,
-                                           valueText: "$8.82", resetsAt: nil)]),
+                                           valueText: Format.currency(8.82), resetsAt: nil)]),
                 WidgetEntry(
                     id: UUID(), nickname: "Codex", providerName: "ChatGPT",
-                    creditLeft: nil, fraction: 0.93, tintHex: "10A37F",
+                    creditLeft: nil, fraction: 0.93, tintHex: "0D0D0D", tintHexDark: "F2F2F4",
+                    providerID: "chatgpt-plan",
                     headlineText: "93%", headlineTitle: "Weekly limit",
                     resetsAt: now.addingTimeInterval(86400 + 3600),
                     windows: [WidgetWindow(id: "7d", title: "Weekly limit", fraction: 0.93, valueText: "93%",
                                            resetsAt: now.addingTimeInterval(86400 + 3600))]),
                 WidgetEntry(
                     id: UUID(), nickname: "Novita AI", providerName: "Novita AI",
-                    creditLeft: 100.00, fraction: nil, tintHex: "23D18B",
-                    headlineText: "$100.00", headlineTitle: "Balance"),
+                    creditLeft: 100.00, fraction: nil, tintHex: "0E9F57", tintHexDark: "23D57C",
+                    providerID: "novita",
+                    headlineText: Format.currency(100), headlineTitle: "Balance"),
             ],
             usdTotal: 108.82,
             monthSpend: 412.40,
             budget: 600,
             projectedSpend: 538.10,
-            todaySpend: 18.25)
+            todaySpend: 18.25,
+            recentDaily: [9, 14, 12, 17, 6, 4, 13, 16, 21, 15, 18, 5, 3, 14, 19, 26, 17, 12, 6, 7,
+                          16, 13, 22, 19, 15, 4, 11, 18.25])
     }()
 }

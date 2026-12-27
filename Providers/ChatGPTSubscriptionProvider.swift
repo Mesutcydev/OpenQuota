@@ -11,7 +11,8 @@ struct ChatGPTSubscriptionProvider: UsageProvider {
         name: "ChatGPT / Codex",
         subtitle: "Plus / Pro plan: Codex 5-hour and weekly limits",
         symbol: "bubble.left.and.text.bubble.right",
-        tintHex: "10A37F",
+        tintHex: "0D0D0D",
+        tintHexDark: "F2F2F4",
         credentialTitle: "chatgpt.com session",
         credentialHint: "Sign in to connect",
         category: .plan,
@@ -34,16 +35,21 @@ struct ChatGPTSubscriptionProvider: UsageProvider {
             throw ProviderError.message("Your ChatGPT session has expired. Sign in again.")
         }
 
+        // Every session read rolls the token; keep the new one or the stored
+        // session lapses.
+        let cookie = WebSession.renewed(key, by: sessionResponse)
         var headers = ["Authorization": "Bearer \(token)"]
         if let account = JSON.string(session, "account.id") {
             headers["ChatGPT-Account-Id"] = account
         }
         let (data, response) = try await WebSession.get(
-            URL(string: "https://chatgpt.com/backend-api/wham/usage")!, cookie: key, headers: headers)
+            URL(string: "https://chatgpt.com/backend-api/wham/usage")!, cookie: cookie, headers: headers)
         guard response.statusCode == 200 else {
             throw WebSession.failure(response, data: data, service: "ChatGPT")
         }
-        return try Self.reading(from: data)
+        var reading = try Self.reading(from: data)
+        reading.renewedCredential = cookie == key ? nil : cookie
+        return reading
     }
 
     static func reading(from data: Data) throws -> ProviderReading {
