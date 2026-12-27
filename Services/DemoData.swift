@@ -184,7 +184,7 @@ enum DemoData {
             metrics: [
                 UsageMetric(
                     id: "spend", title: "Spent this month", used: 372.40, limit: 500,
-                    remaining: 127.60, unit: .usd, caption: "monthly spend limit",
+                    unit: .usd, caption: "monthly spend limit",
                     isHeadline: true),
                 UsageMetric(id: "completion-tokens", title: "Completion tokens",
                             used: 18_400_000, unit: .tokens),
@@ -212,7 +212,7 @@ enum DemoData {
             metrics: [
                 UsageMetric(
                     id: "spend", title: "Spent this month", used: 9.42, limit: 25,
-                    remaining: 15.58, unit: .usd, caption: "key limit",
+                    unit: .usd, caption: "key limit",
                     isHeadline: true),
                 UsageMetric(id: "requests", title: "Requests", used: 3_204,
                             unit: .requests),
@@ -240,7 +240,7 @@ enum DemoData {
             metrics: [
                 UsageMetric(
                     id: "spend", title: "Spent this month", used: 940.00, limit: 1000,
-                    remaining: 60.00, unit: .usd, caption: "hard limit",
+                    unit: .usd, caption: "hard limit",
                     isHeadline: true),
                 UsageMetric(id: "tokens", title: "Tokens", used: 92_100_000,
                             unit: .tokens),

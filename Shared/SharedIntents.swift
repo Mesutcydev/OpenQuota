@@ -51,4 +51,7 @@ struct UsageActivityAttributes: ActivityAttributes {
     var nickname: String
     var providerName: String
     var tintHex: String
+    /// Optional so an activity started by an older build still decodes.
+    var tintHexDark: String?
+    var symbol: String?
 }

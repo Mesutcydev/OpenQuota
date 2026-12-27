@@ -28,7 +28,7 @@ struct VeniceProvider: UsageProvider {
 
         if let diem, let allocation, allocation > 0 {
             metrics.append(UsageMetric(
-                id: "diem", title: "DIEM used today", used: max(allocation - diem, 0),
+                id: "diem", title: "DIEM left today", used: max(allocation - diem, 0),
                 limit: allocation, remaining: diem, unit: .credits,
                 caption: "daily staking allowance", isHeadline: diemIsPrimary))
         }

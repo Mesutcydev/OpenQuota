@@ -51,7 +51,9 @@ struct UsageMetric: Identifiable, Codable, Hashable {
     }
 
     /// Value to lead with. Percentages are reported as a share consumed, so
-    /// leading with "remaining" there contradicts the bar beside it.
+    /// leading with "remaining" there contradicts the bar beside it. Any other
+    /// metric leads with `remaining` when it has one, so leave that out where
+    /// the title names what was spent.
     var displayValue: Double? {
         switch unit {
         case .percent: return used ?? remaining

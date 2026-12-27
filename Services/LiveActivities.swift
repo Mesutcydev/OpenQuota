@@ -29,7 +29,8 @@ enum LiveActivities {
               let state = state(for: snapshot, pace: pace) else { return false }
         let attributes = UsageActivityAttributes(
             accountID: account.id, nickname: account.nickname,
-            providerName: descriptor.name, tintHex: descriptor.tintHex)
+            providerName: descriptor.name, tintHex: descriptor.tintHex,
+            tintHexDark: descriptor.tintHexDark, symbol: descriptor.symbol)
         let content = ActivityContent(state: state, staleDate: staleDate(state))
         return (try? Activity.request(attributes: attributes, content: content)) != nil
     }

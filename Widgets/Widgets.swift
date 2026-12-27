@@ -3,19 +3,22 @@ import WidgetKit
 import AppIntents
 
 /// The Open Quota widget extension. Reads the board the app rebuilt after its
-/// last refresh (every account's headline figure) and lays it out for every
-/// widget family the system offers — Home Screen small/medium/large and the
-/// Lock Screen accessories.
+/// last refresh and lays it out for the Home Screen, the Lock Screen and Live
+/// Activities. Each widget has one job:
 ///
-/// The look mirrors the app's dashboard: a `▍ TITLE` panel header, monospaced
-/// type, and segmented meters drawn in calm ink that only turn amber (75%) or
-/// red (90%) when a limit is actually at stake.
+/// - **Open Quota** — money, then the accounts closest to a limit.
+/// - **All Providers** — every account as a ring, like the Batteries widget.
+/// - **Single Account** — one account in depth.
+///
+/// Gauges are ink and only turn amber (75%) or red (90%) when a limit is at
+/// stake; a provider's own colour appears in its glyph and nowhere else.
 @main
 struct OpenQuotaWidgets: WidgetBundle {
     var body: some Widget {
         BoardWidget()
         ProvidersWidget()
         AccountWidget()
+        UsageLiveActivity()
     }
 }
 
@@ -34,7 +37,15 @@ enum BoardTimeline {
     /// this is only the safety tick for days the app never runs.
     static let refreshInterval: TimeInterval = 6 * 3600
 
-    static var current: WidgetBoard { WidgetStore.load() ?? WidgetStore.sample }
+    /// Empty until the app has written a board: sample accounts belong in the
+    /// gallery, never on someone's Home Screen.
+    static var current: WidgetBoard { WidgetStore.load() ?? WidgetBoard(updatedAt: Date(), entries: []) }
+
+    /// The widget gallery shows the user's own board once there is one.
+    static func snapshot(isPreview: Bool) -> WidgetBoard {
+        let board = current.asOf(Date())
+        return isPreview && board.entries.isEmpty ? WidgetStore.sample : board
+    }
 
     static func dates(for board: WidgetBoard, from now: Date = Date()) -> [Date] {
         let horizon = now.addingTimeInterval(refreshInterval)
@@ -59,7 +70,7 @@ struct BoardProvider: TimelineProvider {
     }
 
     func getSnapshot(in context: Context, completion: @escaping (BoardEntry) -> Void) {
-        completion(BoardEntry(date: Date(), board: BoardTimeline.current.asOf(Date())))
+        completion(BoardEntry(date: Date(), board: BoardTimeline.snapshot(isPreview: context.isPreview)))
     }
 
     func getTimeline(in context: Context, completion: @escaping (Timeline<BoardEntry>) -> Void) {
@@ -73,22 +84,19 @@ struct BoardProvider: TimelineProvider {
 
 enum WTheme {
     static let surface = adaptive(light: "FFFFFF", dark: "18181B")
-    static let raised = adaptive(light: "EBEDF0", dark: "232327")
-    static let divider = adaptive(light: "10182817", dark: "FFFFFF12")
-    static let track = adaptive(light: "E3E6EA", dark: "2A2A2E")
-
-    static let brand = adaptive(light: "15171A", dark: "ECECEE")
     static let ink = adaptive(light: "15171A", dark: "F2F2F4")
     static let inkSecondary = adaptive(light: "5F6670", dark: "9E9EA4")
-    static let inkTertiary = adaptive(light: "9AA0A8", dark: "66666C")
     static let gauge = adaptive(light: "23262B", dark: "E2E2E6")
+    /// Translucent, not a solid grey: tinted and clear Home Screens keep only
+    /// a colour's opacity, where a solid track would look as full as the fill.
+    static let track = adaptive(light: "15171A1C", dark: "FFFFFF24")
+    static let divider = adaptive(light: "10182817", dark: "FFFFFF14")
 
     static let watch = adaptive(light: "B86A00", dark: "EFB25A")
     static let critical = adaptive(light: "C2412F", dark: "F0907F")
 
-    /// Horizontal inset of every Home Screen layout (margins are disabled so
-    /// the header band can run edge to edge).
-    static let inset: CGFloat = 14
+    /// Margin of every Home Screen layout.
+    static let inset: CGFloat = 15
 
     /// Calm ink while healthy, amber from 75%, red from 90% — the app's rule.
     static func severity(_ fraction: Double, calm: Color = gauge) -> Color {
@@ -97,7 +105,8 @@ enum WTheme {
         return calm
     }
 
-    static func mono(_ size: CGFloat, _ weight: Font.Weight = .regular) -> Font {
+    /// Figures are monospaced, like the app's; words are not.
+    static func figure(_ size: CGFloat, _ weight: Font.Weight = .semibold) -> Font {
         .system(size: size, weight: weight, design: .monospaced)
     }
 
@@ -105,7 +114,7 @@ enum WTheme {
         "\(Int((min(max(fraction, 0), 9.99) * 100).rounded()))%"
     }
 
-    private static func adaptive(light: String, dark: String) -> Color {
+    static func adaptive(light: String, dark: String) -> Color {
         Color(UIColor { traits in
             uiColor(traits.userInterfaceStyle == .dark ? dark : light)
         })
@@ -114,226 +123,310 @@ enum WTheme {
     /// `RRGGBB` or `RRGGBBAA`.
     private static func uiColor(_ hex: String) -> UIColor {
         guard let value = UInt64(hex, radix: 16), hex.count == 6 || hex.count == 8 else { return .clear }
-        let alpha = hex.count == 8
-        let r = alpha ? (value >> 24) & 0xFF : (value >> 16) & 0xFF
-        let g = alpha ? (value >> 16) & 0xFF : (value >> 8) & 0xFF
-        let b = alpha ? (value >> 8) & 0xFF : value & 0xFF
-        let a = alpha ? value & 0xFF : 0xFF
-        return UIColor(red: Double(r) / 255, green: Double(g) / 255,
-                       blue: Double(b) / 255, alpha: Double(a) / 255)
+        let rgba = hex.count == 8 ? value : value << 8 | 0xFF
+        func channel(_ shift: UInt64) -> Double { Double((rgba >> shift) & 0xFF) / 255 }
+        return UIColor(red: channel(24), green: channel(16), blue: channel(8), alpha: channel(0))
     }
 }
 
 // MARK: - Building blocks
 
-/// The app's `SegmentedMeter`: a full-width row of small blocks, filled in
-/// ink (or amber/red under load) over a quiet track.
+/// Ten blocks, one per 10% of the allowance; the last one fills partway, so
+/// the bar reads at a glance and is still exact.
 struct Meter: View {
+    @Environment(\.widgetRenderingMode) private var mode
+
     let fraction: Double
-    var height: CGFloat = 7
-    var segment: CGFloat = 4
-    var gap: CGFloat = 2
-    var showsSeverity = true
+    var height: CGFloat = 6
 
     var body: some View {
-        let clamped = min(max(fraction, 0), 1)
-        let color = showsSeverity ? WTheme.severity(clamped) : WTheme.gauge
-        GeometryReader { proxy in
-            let count = max(Int((proxy.size.width + gap) / (segment + gap)), 1)
-            let filled = clamped > 0 ? max(Int((clamped * Double(count)).rounded()), 1) : 0
-            HStack(spacing: gap) {
-                ForEach(0..<count, id: \.self) { index in
-                    RoundedRectangle(cornerRadius: 1, style: .continuous)
-                        .fill(index < filled ? color : WTheme.track)
-                        .frame(width: segment)
-                        .widgetAccentable(index < filled)
+        // A sliver stays visible as soon as anything is used.
+        let filled = fraction > 0 ? min(max(fraction, 0.03), 1) : 0
+        Rectangle()
+            .fill(WTheme.track)
+            .overlay {
+                Rectangle()
+                    .fill(mode == .fullColor ? WTheme.severity(fraction) : .primary)
+                    .scaleEffect(x: filled, anchor: .leading)
+                    .widgetAccentable()
+            }
+            .mask {
+                HStack(spacing: height > 8 ? 3 : 2) {
+                    ForEach(0..<10, id: \.self) { _ in
+                        RoundedRectangle(cornerRadius: height * 0.28, style: .continuous)
+                    }
                 }
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .frame(height: height)
+            .accessibilityHidden(true)
+    }
+}
+
+/// The provider's symbol in its own colour — the only colour a calm widget
+/// carries. Tinted and Lock Screen renderings keep only brightness, where a
+/// dark brand colour would fade out, so there it is plain.
+struct ProviderSymbol: View {
+    @Environment(\.widgetRenderingMode) private var mode
+
+    let entry: WidgetEntry
+    var size: CGFloat
+
+    var body: some View {
+        Group {
+            if let symbol = entry.symbol {
+                Image(systemName: symbol)
+            } else {
+                Text(entry.providerName.prefix(1))
+            }
         }
-        .frame(height: height)
+        .font(.system(size: size, weight: .semibold))
+        .foregroundStyle(mode == .fullColor ? entry.tint : .primary)
         .accessibilityHidden(true)
     }
 }
 
-/// Provider identity: a small square in the provider's own tint — the only
-/// colour a calm widget carries, like the app's glyphs.
-struct TintMark: View {
-    let hex: String?
-    var size: CGFloat = 7
+/// `ProviderSymbol` on the app's soft wash tile.
+struct Glyph: View {
+    let entry: WidgetEntry
+    var size: CGFloat = 26
 
     var body: some View {
-        RoundedRectangle(cornerRadius: size * 0.25, style: .continuous)
-            .fill(Color(hex: hex) ?? WTheme.inkTertiary)
+        RoundedRectangle(cornerRadius: size * 0.28, style: .continuous)
+            .fill(entry.tint.opacity(0.15))
             .frame(width: size, height: size)
+            .overlay { ProviderSymbol(entry: entry, size: size * 0.48) }
     }
 }
 
-/// The app's panel title bar: `▍ TITLE [n]` on a raised band with a hairline.
-struct PanelHeader<Trailing: View>: View {
-    @Environment(\.widgetRenderingMode) private var renderingMode
-
-    let title: String
-    var count: Int? = nil
-    @ViewBuilder var trailing: Trailing
+/// Allowance ring around the provider's symbol. Without a limit there is
+/// nothing to fill, so only the track shows.
+struct Ring: View {
+    let entry: WidgetEntry
+    var size: CGFloat
 
     var body: some View {
-        VStack(spacing: 0) {
-            HStack(spacing: 5) {
-                Text("▍").foregroundStyle(WTheme.brand).widgetAccentable()
-                Text(title)
-                    .lineLimit(1)
-                if let count {
-                    Text("[\(count)]").foregroundStyle(WTheme.inkTertiary)
-                }
-                Spacer(minLength: 4)
-                trailing
+        let width = size * 0.12
+        ZStack {
+            Circle().stroke(WTheme.track, lineWidth: width)
+            if let fraction = entry.fraction, fraction > 0 {
+                Circle()
+                    .trim(from: 0, to: min(max(fraction, 0.03), 1))
+                    .stroke(WTheme.severity(fraction), style: StrokeStyle(lineWidth: width, lineCap: .round))
+                    .rotationEffect(.degrees(-90))
+                    .widgetAccentable()
             }
-            .font(WTheme.mono(10, .semibold))
-            .tracking(0.6)
-            .textCase(.uppercase)
-            .foregroundStyle(WTheme.inkSecondary)
-            .padding(.horizontal, WTheme.inset)
-            .frame(height: 30)
-            .background(renderingMode == .fullColor ? WTheme.raised.opacity(0.55) : .clear)
-
-            Rectangle().fill(WTheme.divider).frame(height: 1)
+            ProviderSymbol(entry: entry, size: size * 0.32)
         }
+        .padding(width / 2)
+        .frame(width: size, height: size)
     }
 }
 
-extension PanelHeader where Trailing == EmptyView {
-    init(title: String, count: Int? = nil) {
-        self.init(title: title, count: count, trailing: { EmptyView() })
+/// An account's figure, coloured only when its limit is at stake.
+struct Figure: View {
+    let entry: WidgetEntry
+    var size: CGFloat
+
+    var body: some View {
+        Text(entry.headlineText ?? "—")
+            .font(WTheme.figure(size))
+            .foregroundStyle(entry.valueColor)
+            .lineLimit(1)
+            .minimumScaleFactor(0.6)
+            // Shrink for width only: a tight column would scale it down too.
+            .fixedSize(horizontal: false, vertical: true)
     }
 }
 
-/// Refresh button for the header (runs in the app's process — the extension
-/// only declares it).
+/// Supporting line under a figure or name.
+struct Caption: View {
+    let text: String
+    init(_ text: String) { self.text = text }
+
+    var body: some View {
+        Text(text)
+            .font(.system(size: 11, weight: .medium))
+            .monospacedDigit()
+            .foregroundStyle(WTheme.inkSecondary)
+            .lineLimit(1)
+            .minimumScaleFactor(0.85)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+}
+
+/// Refresh button (runs in the app's process — the extension only declares it).
 struct RefreshButton: View {
     var body: some View {
         Button(intent: RefreshFromWidgetIntent()) {
             Image(systemName: "arrow.clockwise")
-                .font(.system(size: 10, weight: .bold))
+                .font(.system(size: 11, weight: .bold))
                 .foregroundStyle(WTheme.inkSecondary)
-                .frame(width: 22, height: 22)
+                .frame(width: 26, height: 26)
+                .background(WTheme.track.opacity(0.6), in: Circle())
+                .padding(9)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .padding(-9)
         .accessibilityLabel("Refresh")
     }
 }
 
-/// One account on one line, like a row of the app's providers table:
-/// `■ nickname ········ ▮▮▮▮▮▯▯▯  $8.82`.
-struct TableRow: View {
-    let entry: WidgetEntry
-    var meterWidth: CGFloat = 70
-
-    var body: some View {
-        Link(destination: entry.deepLink) {
-            HStack(spacing: 8) {
-                TintMark(hex: entry.tintHex)
-                Text(entry.nickname.lowercased())
-                    .font(WTheme.mono(11, .semibold))
-                    .foregroundStyle(WTheme.ink)
-                    .lineLimit(1)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                Group {
-                    if let fraction = entry.fraction {
-                        Meter(fraction: fraction, height: 7, segment: 3, gap: 1.5)
-                    } else {
-                        Text(entry.caption)
-                            .font(WTheme.mono(8.5))
-                            .foregroundStyle(WTheme.inkTertiary)
-                            .lineLimit(1)
-                            .frame(maxWidth: .infinity, alignment: .trailing)
-                    }
-                }
-                .frame(width: meterWidth)
-                Text(entry.headlineText ?? "—")
-                    .font(WTheme.mono(11, .semibold))
-                    .monospacedDigit()
-                    .foregroundStyle(entry.valueColor)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.6)
-                    .frame(width: 62, alignment: .trailing)
-            }
-            .padding(.horizontal, WTheme.inset)
-            .frame(maxHeight: .infinity)
-            .contentShape(Rectangle())
-        }
-    }
-}
-
-/// One account on two lines — name and figure, then a full-width meter —
-/// for the narrow layouts.
-struct StackRow: View {
+/// Name and figure over a full-width meter, for the narrow columns.
+struct AccountRow: View {
     let entry: WidgetEntry
 
     var body: some View {
         Link(destination: entry.deepLink) {
-            VStack(alignment: .leading, spacing: 4) {
-                HStack(spacing: 6) {
-                    TintMark(hex: entry.tintHex, size: 6)
-                    Text(entry.nickname.lowercased())
-                        .font(WTheme.mono(10, .semibold))
+            VStack(spacing: 5) {
+                HStack(spacing: 4) {
+                    ProviderSymbol(entry: entry, size: 10)
+                        .frame(width: 14)
+                    Text(entry.nickname)
+                        .font(.system(size: 12, weight: .semibold))
                         .foregroundStyle(WTheme.ink)
                         .lineLimit(1)
-                    Spacer(minLength: 4)
-                    Text(entry.headlineText ?? "—")
-                        .font(WTheme.mono(10, .semibold))
-                        .monospacedDigit()
-                        .foregroundStyle(entry.valueColor)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.6)
+                        // Any less and names in one column stop matching.
+                        .minimumScaleFactor(0.9)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    Figure(entry: entry, size: 12)
+                        .layoutPriority(1)
                 }
                 if let fraction = entry.fraction {
-                    HStack(spacing: 6) {
-                        Meter(fraction: fraction, height: 6, segment: 3, gap: 1.5)
-                        // The figure above is already a percentage for
-                        // plan windows; only money figures need the load.
-                        if !(entry.headlineText ?? "").hasSuffix("%") {
-                            Text(WTheme.percent(fraction))
-                                .font(WTheme.mono(8.5, .medium))
-                                .monospacedDigit()
-                                .foregroundStyle(WTheme.severity(fraction, calm: WTheme.inkTertiary))
-                                .frame(width: 28, alignment: .trailing)
-                        }
-                    }
+                    Meter(fraction: fraction)
                 } else {
-                    Text(entry.caption)
-                        .font(WTheme.mono(8.5))
-                        .foregroundStyle(WTheme.inkTertiary)
-                        .lineLimit(1)
+                    Caption(entry.headlineTitle ?? entry.providerName)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.leading, 19)
                         .frame(height: 6)
                 }
             }
             .contentShape(Rectangle())
         }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(entry.spoken)
     }
 }
 
-/// Hairline between table rows, inset like the app's lists.
-struct RowDivider: View {
+/// Rows spread evenly from top to bottom.
+struct AccountColumn: View {
+    let entries: [WidgetEntry]
+
     var body: some View {
-        Rectangle().fill(WTheme.divider).frame(height: 1)
-            .padding(.leading, WTheme.inset + 15)
+        VStack(spacing: 0) {
+            ForEach(Array(entries.enumerated()), id: \.element.id) { index, entry in
+                if index > 0 { Spacer(minLength: 6) }
+                AccountRow(entry: entry)
+            }
+        }
+    }
+}
+
+/// One account with room to breathe: the large widget with only a few.
+struct RoomyRow: View {
+    let entry: WidgetEntry
+
+    var body: some View {
+        Link(destination: entry.deepLink) {
+            VStack(spacing: 8) {
+                HStack(spacing: 10) {
+                    Glyph(entry: entry, size: 32)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(entry.nickname)
+                            .font(.system(size: 14, weight: .semibold))
+                            .foregroundStyle(WTheme.ink)
+                            .lineLimit(1)
+                        Caption([entry.headlineTitle ?? entry.providerName, entry.detail]
+                            .compactMap { $0 }.joined(separator: " · "))
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    Figure(entry: entry, size: 22).layoutPriority(1)
+                }
+                if let fraction = entry.fraction { Meter(fraction: fraction, height: 9) }
+            }
+            .contentShape(Rectangle())
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(entry.spoken)
+    }
+}
+
+/// One account on one line, for the large widget.
+struct TableRow: View {
+    let entry: WidgetEntry
+
+    var body: some View {
+        Link(destination: entry.deepLink) {
+            HStack(spacing: 9) {
+                Glyph(entry: entry)
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(entry.nickname)
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(WTheme.ink)
+                        .lineLimit(1)
+                    Caption(entry.headlineTitle ?? entry.providerName)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                if let fraction = entry.fraction {
+                    Meter(fraction: fraction).frame(width: 76)
+                }
+                Figure(entry: entry, size: 13)
+                    .frame(width: 62, alignment: .trailing)
+            }
+            .contentShape(Rectangle())
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(entry.spoken)
+    }
+}
+
+/// The last four weeks of spend, today in full ink.
+struct SpendBars: View {
+    let days: [Double]
+
+    var body: some View {
+        let peak = max(days.max() ?? 0, 0.01)
+        GeometryReader { proxy in
+            HStack(alignment: .bottom, spacing: 3) {
+                ForEach(Array(days.enumerated()), id: \.offset) { index, amount in
+                    RoundedRectangle(cornerRadius: 2, style: .continuous)
+                        .fill(index == days.count - 1 ? WTheme.gauge : WTheme.gauge.opacity(0.26))
+                        .frame(height: max(proxy.size.height * amount / peak, 3))
+                        .widgetAccentable(index == days.count - 1)
+                }
+            }
+            .frame(maxHeight: .infinity, alignment: .bottom)
+        }
+        .accessibilityElement()
+        .accessibilityLabel("Daily spend, last \(days.count) days")
     }
 }
 
 struct EmptyBoard: View {
+    @Environment(\.widgetFamily) private var family
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text("no accounts yet")
-                .font(WTheme.mono(12, .semibold))
-                .foregroundStyle(WTheme.inkSecondary)
-            Text("❯ add one in open quota")
-                .font(WTheme.mono(9))
-                .foregroundStyle(WTheme.inkTertiary)
+        switch family {
+        case .accessoryInline, .accessoryCircular, .accessoryRectangular:
+            Label("No accounts", systemImage: "gauge.with.dots.needle.33percent")
+                .font(.system(size: 13, weight: .semibold))
+        default:
+            VStack(alignment: .leading, spacing: 3) {
+                Image(systemName: "gauge.with.dots.needle.33percent")
+                    .font(.system(size: 26, weight: .medium))
+                    .foregroundStyle(WTheme.inkSecondary)
+                    .widgetAccentable()
+                Spacer(minLength: 4)
+                Text("No accounts yet")
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(WTheme.ink)
+                Caption("Tap to connect one")
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .padding(WTheme.inset)
+            .widgetURL(URL(string: "openquota://connect"))
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .padding(WTheme.inset)
     }
 }
 
@@ -345,7 +438,7 @@ struct BoardWidget: Widget {
             BoardView(board: entry.board)
         }
         .configurationDisplayName("Open Quota")
-        .description("Balances, spend and limit headroom for every connected account.")
+        .description("Credit, spend and the accounts closest to a limit.")
         .supportedFamilies([
             .systemSmall, .systemMedium, .systemLarge,
             .accessoryInline, .accessoryCircular, .accessoryRectangular,
@@ -360,191 +453,211 @@ struct BoardView: View {
     let board: WidgetBoard
 
     var body: some View {
-        content
-            .fontDesign(.monospaced)
-            .widgetCanvas()
+        content.widgetCanvas()
     }
 
     @ViewBuilder
     private var content: some View {
-        switch family {
-        case .systemSmall: SmallBoard(board: board)
-        case .systemMedium: MediumBoard(board: board)
-        case .systemLarge: LargeBoard(board: board)
-        case .accessoryInline: InlineAccessory(board: board)
-        case .accessoryCircular: CircularAccessory(board: board)
-        default: RectangularAccessory(board: board)
+        if board.entries.isEmpty {
+            EmptyBoard()
+        } else {
+            let lone = board.entries.count == 1 && board.money == nil
+            switch family {
+            case .systemSmall where lone: AccountSmall(entry: board.entries[0])
+            case .systemMedium where lone: AccountMedium(entry: board.entries[0])
+            case .systemSmall: SmallBoard(board: board)
+            case .systemMedium: MediumBoard(board: board)
+            case .systemLarge: LargeBoard(board: board)
+            case .accessoryInline: InlineAccessory(entry: board.byLoad[0])
+            case .accessoryCircular: CircularAccessory(entry: board.byLoad[0])
+            default: RectangularBoard(board: board)
+            }
         }
     }
 }
 
-/// Small: the headline figure, then the most loaded accounts as meters.
+/// What the figure is, then the figure.
+struct Hero: View {
+    let money: WidgetBoard.Money
+    var size: CGFloat
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 1) {
+            Caption(money.title)
+            Text(Format.currency(money.amount))
+                .font(WTheme.figure(size))
+                .foregroundStyle(WTheme.ink)
+                .lineLimit(1)
+                .minimumScaleFactor(0.5)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// Small: the money figure over the two most loaded accounts, or three
+/// accounts when none of them deals in money.
 struct SmallBoard: View {
     let board: WidgetBoard
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            PanelHeader(title: board.heroTitle, count: board.entries.count)
-            VStack(alignment: .leading, spacing: 0) {
-                Text(board.heroFigure)
-                    .font(WTheme.mono(22, .semibold))
-                    .monospacedDigit()
-                    .foregroundStyle(WTheme.ink)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.5)
-                Text(board.shortCaption)
-                    .font(WTheme.mono(9))
-                    .foregroundStyle(WTheme.inkTertiary)
-                    .lineLimit(1)
+            if let money = board.money {
+                Hero(money: money, size: 28)
                 Spacer(minLength: 6)
-                VStack(alignment: .leading, spacing: 7) {
-                    ForEach(board.byLoad.prefix(2)) { entry in
-                        StackRow(entry: entry)
-                    }
+                VStack(spacing: 11) {
+                    ForEach(board.byLoad.prefix(2)) { AccountRow(entry: $0) }
                 }
+            } else {
+                AccountColumn(entries: Array(board.byLoad.prefix(3)))
             }
-            .padding(.horizontal, WTheme.inset)
-            .padding(.top, 9)
-            .padding(.bottom, 13)
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .padding(WTheme.inset)
         .widgetURL(URL(string: "openquota://"))
     }
 }
 
-/// Medium: the app's providers table — one line per account.
+/// Medium: money — or, without any, the most loaded account — on the left,
+/// the next three accounts on the right.
 struct MediumBoard: View {
     let board: WidgetBoard
 
     var body: some View {
-        VStack(spacing: 0) {
-            PanelHeader(title: "openquota", count: board.entries.count) {
-                if let spend = board.monthSpend {
-                    Text("mtd \(Format.currency(spend))")
-                        .tracking(0)
-                        .textCase(nil)
-                        .monospacedDigit()
+        HStack(spacing: 14) {
+            VStack(alignment: .leading, spacing: 0) {
+                if let money = board.money {
+                    Hero(money: money, size: 26)
+                } else if let top = board.byLoad.first {
+                    Caption("Closest to its limit")
+                    Figure(entry: top, size: 30)
+                    Caption(top.nickname)
                 }
-                RefreshButton()
+                Spacer(minLength: 4)
+                HStack(alignment: .bottom, spacing: 6) {
+                    footnote
+                    Spacer(minLength: 0)
+                    RefreshButton()
+                }
             }
-            if board.entries.isEmpty {
-                EmptyBoard()
+            .frame(width: 124, alignment: .leading)
+
+            Rectangle().fill(WTheme.divider).frame(width: 1)
+
+            AccountColumn(entries: Array(board.byLoad.dropFirst(board.money == nil ? 1 : 0).prefix(3)))
+        }
+        .padding(WTheme.inset)
+        .widgetURL(URL(string: "openquota://"))
+    }
+
+    @ViewBuilder
+    private var footnote: some View {
+        VStack(alignment: .leading, spacing: 1) {
+            if board.usdTotal != nil, let spend = board.monthSpend, spend > 0 {
+                Caption("Spent this month")
+                Text(Format.currency(spend))
+                    .font(WTheme.figure(12))
+                    .foregroundStyle(WTheme.ink)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
             } else {
-                RowStack(entries: Array(board.entries.prefix(4)), slots: 4)
-                    .padding(.vertical, 3)
+                Caption("Updated")
+                Text(board.updatedAt, format: .dateTime.hour().minute())
+                    .font(WTheme.figure(12))
+                    .foregroundStyle(WTheme.ink)
             }
         }
     }
 }
 
-/// Large: headline figures and budget, then the full table.
+/// Large: money, four weeks of spend against the budget, then the accounts.
 struct LargeBoard: View {
     let board: WidgetBoard
 
     var body: some View {
-        VStack(spacing: 0) {
-            PanelHeader(title: "openquota", count: board.entries.count) {
-                Text(board.updatedAt, format: .dateTime.hour().minute())
-                    .tracking(0)
-                    .monospacedDigit()
-                RefreshButton()
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(alignment: .top) {
+                if let money = board.money {
+                    Hero(money: money, size: 34)
+                } else {
+                    Text("Closest to a limit")
+                        .font(.system(size: 17, weight: .semibold))
+                        .foregroundStyle(WTheme.ink)
+                }
+                Spacer(minLength: 8)
+                HStack(spacing: 7) {
+                    Text(board.updatedAt, format: .dateTime.hour().minute())
+                        .font(.system(size: 11, weight: .medium))
+                        .monospacedDigit()
+                        .foregroundStyle(WTheme.inkSecondary)
+                    RefreshButton()
+                }
             }
-            hero
-                .padding(.horizontal, WTheme.inset)
-                .padding(.vertical, 11)
+            if showsSpend {
+                spend.padding(.top, 8)
+            }
             Rectangle().fill(WTheme.divider).frame(height: 1)
-            HStack {
-                Text("name")
-                Spacer()
-                Text("load / value")
-            }
-            .font(WTheme.mono(8, .medium))
-            .tracking(0.5)
-            .textCase(.uppercase)
-            .foregroundStyle(WTheme.inkTertiary)
-            .padding(.horizontal, WTheme.inset)
-            .padding(.top, 7)
-            .padding(.bottom, 1)
-            if board.entries.isEmpty {
-                EmptyBoard()
+                .padding(.vertical, 10)
+            if !showsSpend, board.entries.count <= 4 {
+                VStack(spacing: 0) {
+                    ForEach(board.byLoad) { RoomyRow(entry: $0).frame(maxHeight: 82) }
+                }
+                Spacer(minLength: 0)
             } else {
-                RowStack(entries: Array(board.entries.prefix(rowLimit)), slots: rowLimit)
-                    .padding(.bottom, 4)
+                VStack(spacing: 0) {
+                    ForEach(board.byLoad.prefix(rowLimit)) { TableRow(entry: $0).frame(maxHeight: 38) }
+                }
+                Spacer(minLength: 0)
+                if board.entries.count > rowLimit {
+                    Caption("+\(board.entries.count - rowLimit) more").padding(.top, 2)
+                }
             }
         }
+        .padding(WTheme.inset)
         .widgetURL(URL(string: "openquota://"))
     }
 
-    private var rowLimit: Int { board.budgetFraction == nil ? 7 : 6 }
+    private var days: [Double] {
+        let days = board.recentDaily ?? []
+        return days.contains { $0 > 0 } ? days : []
+    }
 
-    private var hero: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(alignment: .firstTextBaseline) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(board.heroFigure)
-                        .font(WTheme.mono(28, .semibold))
+    private var showsSpend: Bool { !days.isEmpty || board.budgetFraction != nil }
+
+    private var rowLimit: Int {
+        if !showsSpend { return board.money == nil ? 7 : 6 }
+        return days.isEmpty ? 5 : 4
+    }
+
+    private var spend: some View {
+        VStack(spacing: 6) {
+            HStack {
+                // The hero already says it when there is no balance to lead with.
+                if board.usdTotal != nil, let month = board.monthSpend {
+                    Caption("Spent this month \(Format.currency(month))")
+                } else {
+                    Caption("Last 4 weeks")
+                }
+                Spacer(minLength: 6)
+                if let today = board.todaySpend { Caption("Today \(Format.currency(today))") }
+            }
+            if !days.isEmpty {
+                SpendBars(days: days).frame(height: 34)
+            } else if let fraction = board.budgetFraction {
+                Meter(fraction: fraction, height: 10)
+            }
+            HStack {
+                if let projected = board.projectedSpend {
+                    Caption("On pace for \(Format.currency(projected))")
+                }
+                Spacer(minLength: 6)
+                if let fraction = board.budgetFraction, let budget = board.budget {
+                    Text("\(WTheme.percent(fraction)) of \(Format.currency(budget))")
+                        .font(.system(size: 11, weight: .medium))
                         .monospacedDigit()
-                        .foregroundStyle(WTheme.ink)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.5)
-                    Text(board.heroCaption)
-                        .font(WTheme.mono(9))
-                        .foregroundStyle(WTheme.inkTertiary)
+                        .foregroundStyle(WTheme.severity(fraction, calm: WTheme.inkSecondary))
                         .lineLimit(1)
                 }
-                Spacer(minLength: 8)
-                VStack(alignment: .trailing, spacing: 3) {
-                    if let today = board.todaySpend {
-                        stat("today", Format.currency(today))
-                    }
-                    if let projected = board.projectedSpend {
-                        stat("→ eom", Format.currency(projected))
-                    }
-                    if board.todaySpend == nil, board.projectedSpend == nil {
-                        stat("up", "\(board.entries.count)")
-                    }
-                }
-            }
-            if let fraction = board.budgetFraction, let budget = board.budget {
-                VStack(alignment: .leading, spacing: 4) {
-                    HStack {
-                        Text("budget")
-                        Spacer()
-                        Text("\(WTheme.percent(fraction)) of \(Format.currency(budget))")
-                            .monospacedDigit()
-                            .foregroundStyle(WTheme.severity(fraction, calm: WTheme.inkSecondary))
-                    }
-                    .font(WTheme.mono(9))
-                    .foregroundStyle(WTheme.inkSecondary)
-                    Meter(fraction: fraction, height: 8, segment: 5, gap: 2)
-                }
-            }
-        }
-    }
-
-    private func stat(_ label: String, _ value: String) -> some View {
-        HStack(spacing: 5) {
-            Text(label).foregroundStyle(WTheme.inkTertiary)
-            Text(value).foregroundStyle(WTheme.ink).monospacedDigit()
-        }
-        .font(WTheme.mono(10, .medium))
-        .lineLimit(1)
-    }
-}
-
-/// Table rows sharing the available height evenly, with hairlines between
-/// them; empty slots keep the rhythm when fewer accounts are connected.
-struct RowStack: View {
-    let entries: [WidgetEntry]
-    let slots: Int
-
-    var body: some View {
-        VStack(spacing: 0) {
-            ForEach(Array(entries.enumerated()), id: \.element.id) { index, entry in
-                if index > 0 { RowDivider() }
-                TableRow(entry: entry)
-            }
-            ForEach(0..<max(slots - entries.count, 0), id: \.self) { _ in
-                Color.clear.frame(maxHeight: .infinity)
             }
         }
     }
@@ -552,77 +665,83 @@ struct RowStack: View {
 
 // MARK: - Lock Screen accessories
 
-/// Inline: one line, the whole board compressed.
+/// Inline: the account that matters, in a few words.
 struct InlineAccessory: View {
-    let board: WidgetBoard
+    let entry: WidgetEntry
 
     var body: some View {
-        if let top = board.byLoad.first, let fraction = top.fraction {
-            Text("\(top.nickname.lowercased()) \(WTheme.percent(fraction)) · \(board.entries.count) accts")
-        } else if let total = board.usdTotal {
-            Text("\(Format.currency(total)) left · \(board.entries.count) accts")
-        } else {
-            Text("openquota · \(board.entries.count) accts")
-        }
+        Label("\(entry.nickname) \(entry.headlineText ?? "—")", systemImage: entry.symbol ?? "gauge")
     }
 }
 
-/// Circular: the most loaded account as a capacity ring, or total credit.
+/// Circular: the load as a ring around the provider's symbol and the number.
 struct CircularAccessory: View {
-    let board: WidgetBoard
+    let entry: WidgetEntry
 
     var body: some View {
-        if let top = board.byLoad.first, let fraction = top.fraction {
+        if let fraction = entry.fraction {
             Gauge(value: min(max(fraction, 0), 1)) {
-                Text(top.nickname.prefix(3).uppercased())
+                Text(entry.nickname)
             } currentValueLabel: {
-                Text("\(Int((fraction * 100).rounded()))")
-                    .font(WTheme.mono(14, .semibold))
+                VStack(spacing: -1) {
+                    ProviderSymbol(entry: entry, size: 11)
+                    Text("\(Int((fraction * 100).rounded()))")
+                        .font(WTheme.figure(15))
+                }
             }
             .gaugeStyle(.accessoryCircularCapacity)
             .widgetAccentable()
+            .accessibilityLabel(entry.spoken)
         } else {
             ZStack {
                 AccessoryWidgetBackground()
-                Text(board.usdTotal.map(Format.compactCurrency) ?? "\(board.entries.count)")
-                    .font(WTheme.mono(14, .semibold))
-                    .minimumScaleFactor(0.6)
-                    .padding(4)
+                VStack(spacing: 1) {
+                    ProviderSymbol(entry: entry, size: 12)
+                    Text(entry.headlineText ?? "—")
+                        .font(WTheme.figure(13))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.5)
+                }
+                .padding(6)
             }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(entry.spoken)
         }
     }
 }
 
-/// Rectangular: the two most loaded accounts, each with a meter.
-struct RectangularAccessory: View {
+/// Name and load over a meter, sized for the Lock Screen.
+struct AccessoryRow: View {
+    let entry: WidgetEntry
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 4) {
+                Text(entry.nickname)
+                    .font(.system(size: 13, weight: .semibold))
+                    .lineLimit(1)
+                Spacer(minLength: 4)
+                Text(entry.headlineText ?? "—")
+                    .font(WTheme.figure(13))
+                    .lineLimit(1)
+                    .layoutPriority(1)
+            }
+            if let fraction = entry.fraction { Meter(fraction: fraction) }
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(entry.spoken)
+    }
+}
+
+/// Rectangular: the two most loaded accounts.
+struct RectangularBoard: View {
     let board: WidgetBoard
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 3) {
-            ForEach(board.byLoad.prefix(2)) { entry in
-                VStack(alignment: .leading, spacing: 2) {
-                    HStack(spacing: 4) {
-                        Text(entry.nickname.lowercased())
-                            .font(WTheme.mono(11, .semibold))
-                            .lineLimit(1)
-                        Spacer(minLength: 4)
-                        Text(entry.fraction.map(WTheme.percent) ?? entry.headlineText ?? "—")
-                            .font(WTheme.mono(11, .bold))
-                            .monospacedDigit()
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.7)
-                    }
-                    if let fraction = entry.fraction {
-                        Meter(fraction: fraction, height: 5, segment: 3, gap: 1.5)
-                    }
-                }
-            }
-            if board.entries.isEmpty {
-                Text("openquota · no accounts")
-                    .font(WTheme.mono(11))
-            }
+        VStack(spacing: 7) {
+            ForEach(board.byLoad.prefix(2)) { AccessoryRow(entry: $0) }
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }
 
@@ -652,7 +771,7 @@ struct AccountQuery: EntityQuery {
     }
 
     func suggestedEntities() async throws -> [AccountEntity] {
-        (WidgetStore.load()?.entries ?? WidgetStore.sample.entries).map {
+        BoardTimeline.current.entries.map {
             AccountEntity(id: $0.id, nickname: $0.nickname,
                           providerName: $0.providerName, tintHex: $0.tintHex)
         }
@@ -686,7 +805,7 @@ struct AccountIntentProvider: AppIntentTimelineProvider {
     }
 
     func snapshot(for configuration: SelectAccountIntent, in context: Context) async -> AccountEntry {
-        AccountEntry(date: Date(), board: BoardTimeline.current.asOf(Date()), intent: configuration)
+        AccountEntry(date: Date(), board: BoardTimeline.snapshot(isPreview: context.isPreview), intent: configuration)
     }
 
     func timeline(for configuration: SelectAccountIntent, in context: Context) async -> Timeline<AccountEntry> {
@@ -696,15 +815,15 @@ struct AccountIntentProvider: AppIntentTimelineProvider {
 
 // MARK: - All-providers widget
 
-/// "All Providers": every connected account as a name, a figure and a meter.
-/// Small stacks three; medium lays six out in two columns.
+/// "All Providers": every account as a ring, like the Batteries widget.
+/// Small is a grid of four; medium adds names for six.
 struct ProvidersWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: "OpenQuotaProviders", provider: BoardProvider()) { entry in
             ProvidersView(board: entry.board)
         }
         .configurationDisplayName("All Providers")
-        .description("Every connected account with its limit meter.")
+        .description("Every connected account as a ring.")
         .supportedFamilies([.systemSmall, .systemMedium])
         .contentMarginsDisabled()
     }
@@ -716,43 +835,90 @@ struct ProvidersView: View {
     let board: WidgetBoard
 
     var body: some View {
-        VStack(spacing: 0) {
-            if family == .systemSmall {
-                PanelHeader(title: "load", count: board.entries.count)
-            } else {
-                PanelHeader(title: "providers", count: board.entries.count) { RefreshButton() }
-            }
+        Group {
             if board.entries.isEmpty {
                 EmptyBoard()
             } else if family == .systemSmall {
-                column(Array(board.entries.prefix(3)), slots: 3)
-                    .padding(.horizontal, WTheme.inset)
+                ProvidersSmall(entries: Array(board.entries.prefix(4)))
             } else {
-                let shown = Array(board.entries.prefix(6))
-                HStack(alignment: .top, spacing: 16) {
-                    column(Array(shown.prefix(3)), slots: 3)
-                    column(Array(shown.dropFirst(3)), slots: 3)
-                }
-                .padding(.horizontal, WTheme.inset)
+                ProvidersMedium(entries: Array(board.entries.prefix(6)))
             }
         }
-        .fontDesign(.monospaced)
         .widgetCanvas()
+    }
+}
+
+/// Rows of two, shared by both sizes.
+private func pairs(_ entries: [WidgetEntry]) -> [[WidgetEntry]] {
+    stride(from: 0, to: entries.count, by: 2).map { Array(entries[$0..<min($0 + 2, entries.count)]) }
+}
+
+struct ProvidersSmall: View {
+    let entries: [WidgetEntry]
+
+    var body: some View {
+        VStack(spacing: 8) {
+            ForEach(pairs(entries), id: \.first?.id) { row in
+                HStack(spacing: 8) {
+                    ForEach(row) { entry in
+                        Link(destination: entry.deepLink) {
+                            VStack(spacing: 4) {
+                                Ring(entry: entry, size: 46)
+                                Figure(entry: entry, size: 11)
+                            }
+                            .frame(maxWidth: .infinity)
+                        }
+                        .accessibilityElement(children: .ignore)
+                        .accessibilityLabel(entry.spoken)
+                    }
+                }
+                .frame(maxHeight: .infinity)
+            }
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 12)
+        .widgetURL(URL(string: "openquota://"))
+    }
+}
+
+struct ProvidersMedium: View {
+    let entries: [WidgetEntry]
+
+    var body: some View {
+        VStack(spacing: 6) {
+            ForEach(pairs(entries), id: \.first?.id) { row in
+                HStack(spacing: 14) {
+                    ForEach(row) { cell($0) }
+                    if row.count == 1, entries.count > 1 { Color.clear }
+                }
+                .frame(maxHeight: .infinity)
+            }
+        }
+        .padding(.horizontal, WTheme.inset)
+        .padding(.vertical, 11)
         .widgetURL(URL(string: "openquota://"))
     }
 
-    private func column(_ entries: [WidgetEntry], slots: Int) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
-            ForEach(entries) { entry in
-                StackRow(entry: entry)
-                    .frame(maxHeight: .infinity)
+    private func cell(_ entry: WidgetEntry) -> some View {
+        Link(destination: entry.deepLink) {
+            HStack(spacing: 9) {
+                Ring(entry: entry, size: entries.count > 4 ? 38 : 48)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(entry.nickname)
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(WTheme.ink)
+                        .lineLimit(1)
+                    Figure(entry: entry, size: 13)
+                    if entries.count <= 4 {
+                        Caption(entry.headlineTitle ?? entry.providerName)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
-            ForEach(0..<max(slots - entries.count, 0), id: \.self) { _ in
-                Color.clear.frame(maxHeight: .infinity)
-            }
+            .contentShape(Rectangle())
         }
-        .padding(.vertical, 6)
-        .frame(maxWidth: .infinity)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(entry.spoken)
     }
 }
 
@@ -769,7 +935,7 @@ struct AccountWidget: Widget {
                               selected: entry.intent?.account?.id)
         }
         .configurationDisplayName("Single Account")
-        .description("One connected account you pick — headline and limit meters.")
+        .description("One account you pick, with every limit it reports.")
         .supportedFamilies([
             .systemSmall, .systemMedium,
             .accessoryInline, .accessoryCircular, .accessoryRectangular,
@@ -794,249 +960,263 @@ struct AccountConfigView: View {
                 switch family {
                 case .systemSmall: AccountSmall(entry: entry)
                 case .systemMedium: AccountMedium(entry: entry)
-                case .accessoryInline:
-                    Text("\(entry.nickname.lowercased()) \(entry.fraction.map(WTheme.percent) ?? entry.headlineText ?? "—")")
-                case .accessoryCircular: AccountCircular(entry: entry)
+                case .accessoryInline: InlineAccessory(entry: entry)
+                case .accessoryCircular: CircularAccessory(entry: entry)
                 default: AccountRectangular(entry: entry)
                 }
             } else {
                 EmptyBoard()
             }
         }
-        .fontDesign(.monospaced)
         .widgetCanvas()
+        .widgetURL(entry?.deepLink)
     }
 }
 
-/// A limit window as a labelled meter: `5h window ····· 82%` over the bar,
-/// with a live reset countdown when one is known.
-struct WindowMeter: View {
-    let window: WidgetWindow
-    var height: CGFloat = 7
+/// Glyph and name — the title of every single-account layout.
+struct AccountTitle: View {
+    let entry: WidgetEntry
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            HStack(spacing: 4) {
-                Text(window.title.lowercased())
-                    .foregroundStyle(WTheme.inkSecondary)
-                    .lineLimit(1)
-                Spacer(minLength: 4)
-                Text(window.valueText)
-                    .fontWeight(.semibold)
-                    .monospacedDigit()
-                    .foregroundStyle(WTheme.severity(window.fraction, calm: WTheme.ink))
-                    .lineLimit(1)
-            }
-            .font(WTheme.mono(9))
-            Meter(fraction: window.fraction, height: height, segment: 4, gap: 2)
+        HStack(spacing: 7) {
+            Glyph(entry: entry, size: 24)
+            Text(entry.nickname)
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(WTheme.ink)
+                .lineLimit(1)
         }
     }
 }
 
-/// Live `↻ 1:42:10` countdown to a reset.
-struct ResetCountdown: View {
-    let date: Date
+/// `64% used`, big. Money needs no suffix: its caption names it.
+struct AccountFigure: View {
+    let entry: WidgetEntry
+    var size: CGFloat = 36
 
     var body: some View {
-        if date > Date() {
-            HStack(spacing: 3) {
-                Text("↻")
-                Text(timerInterval: Date()...date, countsDown: true)
-                    .monospacedDigit()
-            }
-            .font(WTheme.mono(8.5))
-            .foregroundStyle(WTheme.inkTertiary)
-            .lineLimit(1)
+        HStack(alignment: .firstTextBaseline, spacing: 5) {
+            Figure(entry: entry, size: size)
+            if entry.isPercent { Caption("used") }
         }
     }
 }
 
-/// Small single-account: header with the provider mark, the headline figure,
-/// and the top limit window as a full-width meter.
+/// Small: name, figure, meter, and what it measures.
 struct AccountSmall: View {
     let entry: WidgetEntry
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            AccountHeader(entry: entry)
-            VStack(alignment: .leading, spacing: 0) {
-                Text(entry.headlineText ?? "—")
-                    .font(WTheme.mono(22, .semibold))
-                    .monospacedDigit()
-                    .foregroundStyle(entry.valueColor)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.5)
-                Text(entry.caption)
-                    .font(WTheme.mono(9))
-                    .foregroundStyle(WTheme.inkTertiary)
-                    .lineLimit(1)
-                Spacer(minLength: 6)
-                if let window = entry.windows?.first {
-                    WindowMeter(window: window, height: 9)
-                    if let reset = window.resetsAt {
-                        ResetCountdown(date: reset).padding(.top, 4)
-                    }
-                } else if let fraction = entry.fraction {
-                    Meter(fraction: fraction, height: 9, segment: 4, gap: 2)
-                } else {
-                    Text(entry.providerName.lowercased())
-                        .font(WTheme.mono(9))
-                        .foregroundStyle(WTheme.inkTertiary)
-                        .lineLimit(1)
-                }
+            AccountTitle(entry: entry)
+            Spacer(minLength: 4)
+            AccountFigure(entry: entry)
+            if let fraction = entry.fraction {
+                Meter(fraction: fraction, height: 9)
+                    .padding(.top, 3)
+                    .padding(.bottom, 8)
             }
-            .padding(.horizontal, WTheme.inset)
-            .padding(.top, 9)
-            .padding(.bottom, 13)
+            Caption(entry.headlineTitle ?? entry.providerName)
+            if let detail = entry.detail { Caption(detail) }
         }
-        .widgetURL(entry.deepLink)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+        .padding(WTheme.inset)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(entry.spoken)
     }
 }
 
-/// Medium single-account: headline on the left, up to three limit windows
-/// as meters on the right.
+/// Medium: the headline on the left and the account's other limits on the
+/// right, or the headline alone across the full width.
 struct AccountMedium: View {
     let entry: WidgetEntry
 
-    var body: some View {
-        VStack(spacing: 0) {
-            AccountHeader(entry: entry, showsRefresh: true)
-            HStack(alignment: .top, spacing: 16) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(entry.headlineText ?? "—")
-                        .font(WTheme.mono(24, .semibold))
-                        .monospacedDigit()
-                        .foregroundStyle(entry.valueColor)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.5)
-                    Text(entry.caption)
-                        .font(WTheme.mono(9))
-                        .foregroundStyle(WTheme.inkTertiary)
-                        .lineLimit(1)
-                    Spacer(minLength: 4)
-                    if let pace = entry.paceText {
-                        Text(pace.lowercased())
-                            .font(WTheme.mono(8.5))
-                            .foregroundStyle(WTheme.inkSecondary)
-                            .lineLimit(2)
-                    }
-                    if let reset = entry.resetsAt {
-                        ResetCountdown(date: reset)
-                    }
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-
-                VStack(alignment: .leading, spacing: 0) {
-                    let windows = Array((entry.windows ?? []).prefix(3))
-                    if windows.isEmpty {
-                        if let fraction = entry.fraction {
-                            Meter(fraction: fraction, height: 9, segment: 4, gap: 2)
-                        } else {
-                            Text("no limit reported")
-                                .font(WTheme.mono(9))
-                                .foregroundStyle(WTheme.inkTertiary)
-                        }
-                        Spacer(minLength: 0)
-                    } else {
-                        ForEach(windows) { window in
-                            WindowMeter(window: window)
-                                .frame(maxHeight: .infinity, alignment: .top)
-                        }
-                        ForEach(0..<(3 - windows.count), id: \.self) { _ in
-                            Color.clear.frame(maxHeight: .infinity)
-                        }
-                    }
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-            }
-            .padding(.horizontal, WTheme.inset)
-            .padding(.top, 10)
-            .padding(.bottom, 12)
-        }
-        .widgetURL(entry.deepLink)
-    }
-}
-
-/// Panel header naming the account, with its provider's mark.
-struct AccountHeader: View {
-    let entry: WidgetEntry
-    var showsRefresh = false
+    /// The headline window leads the list and is already the big figure.
+    private var others: [WidgetWindow] { Array((entry.windows ?? []).dropFirst().prefix(3)) }
 
     var body: some View {
-        PanelHeader(title: entry.nickname) {
-            if showsRefresh {
-                Text(entry.providerName)
-                    .tracking(0)
-                    .textCase(.lowercase)
-                    .foregroundStyle(WTheme.inkTertiary)
-                    .lineLimit(1)
+        VStack(alignment: .leading, spacing: 0) {
+            HStack {
+                AccountTitle(entry: entry)
+                Spacer(minLength: 6)
                 RefreshButton()
-            } else {
-                TintMark(hex: entry.tintHex)
             }
+            Spacer(minLength: 6)
+            if others.isEmpty { wide } else { split }
+        }
+        .padding(WTheme.inset)
+    }
+
+    private var wide: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            AccountFigure(entry: entry)
+            if let fraction = entry.fraction {
+                Meter(fraction: fraction, height: 11)
+                    .padding(.top, 4)
+                    .padding(.bottom, 8)
+            }
+            HStack {
+                Caption(entry.headlineTitle ?? entry.providerName)
+                Spacer(minLength: 6)
+                if let note = entry.paceText ?? entry.detail { Caption(note) }
+            }
+        }
+    }
+
+    private var split: some View {
+        HStack(alignment: .bottom, spacing: 18) {
+            VStack(alignment: .leading, spacing: 0) {
+                AccountFigure(entry: entry)
+                if let fraction = entry.fraction {
+                    Meter(fraction: fraction, height: 9)
+                        .padding(.top, 3)
+                        .padding(.bottom, 7)
+                }
+                Caption(entry.headlineTitle ?? entry.providerName)
+                if let detail = entry.detail { Caption(detail) }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+
+            VStack(spacing: 9) {
+                ForEach(others) { WindowMeter(window: $0) }
+            }
+            .frame(maxWidth: .infinity)
         }
     }
 }
 
-/// Circular Lock Screen accessory: the headline load as a capacity ring.
-struct AccountCircular: View {
-    let entry: WidgetEntry
+/// A secondary limit as a labelled meter.
+struct WindowMeter: View {
+    let window: WidgetWindow
 
     var body: some View {
-        if let fraction = entry.fraction {
-            Gauge(value: min(max(fraction, 0), 1)) {
-                Text(entry.nickname.prefix(3).uppercased())
-            } currentValueLabel: {
-                Text("\(Int((fraction * 100).rounded()))")
-                    .font(WTheme.mono(14, .semibold))
+        VStack(spacing: 4) {
+            HStack(spacing: 4) {
+                Caption(window.title)
+                Spacer(minLength: 4)
+                Text(window.valueText)
+                    .font(WTheme.figure(11))
+                    .foregroundStyle(WTheme.severity(window.fraction, calm: WTheme.ink))
+                    .lineLimit(1)
             }
-            .gaugeStyle(.accessoryCircularCapacity)
-            .widgetAccentable()
-        } else {
-            ZStack {
-                AccessoryWidgetBackground()
-                Text(entry.headlineText ?? "—")
-                    .font(WTheme.mono(13, .semibold))
-                    .minimumScaleFactor(0.5)
-                    .padding(4)
-            }
+            Meter(fraction: window.fraction)
         }
+        .accessibilityElement(children: .combine)
     }
 }
 
-/// Rectangular Lock Screen accessory: name and figure, the meter, and the
-/// reset countdown.
+/// Rectangular Lock Screen accessory: the load and when it resets.
 struct AccountRectangular: View {
     let entry: WidgetEntry
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 3) {
-            HStack(spacing: 4) {
-                Text(entry.nickname.lowercased())
-                    .font(WTheme.mono(11, .semibold))
-                    .lineLimit(1)
-                Spacer(minLength: 4)
-                Text(entry.headlineText ?? "—")
-                    .font(WTheme.mono(11, .bold))
-                    .monospacedDigit()
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.7)
-            }
-            if let window = entry.windows?.first {
-                Meter(fraction: window.fraction, height: 6, segment: 3, gap: 1.5)
-                HStack(spacing: 4) {
-                    Text(window.title.lowercased()).lineLimit(1)
-                    Spacer(minLength: 4)
-                    Text(WTheme.percent(window.fraction)).monospacedDigit()
-                }
-                .font(WTheme.mono(9))
-            } else if let fraction = entry.fraction {
-                Meter(fraction: fraction, height: 6, segment: 3, gap: 1.5)
-            } else {
-                Text(entry.caption).font(WTheme.mono(9)).lineLimit(1)
-            }
+        VStack(alignment: .leading, spacing: 4) {
+            AccessoryRow(entry: entry)
+            Text(entry.detail ?? entry.headlineTitle ?? entry.providerName)
+                .font(.system(size: 12, weight: .medium))
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+    }
+}
+
+// MARK: - Live Activity
+
+/// One account's allowance on the Lock Screen and in the Dynamic Island,
+/// started from the account's page in the app.
+struct UsageLiveActivity: Widget {
+    var body: some WidgetConfiguration {
+        ActivityConfiguration(for: UsageActivityAttributes.self) { context in
+            LiveActivityBanner(entry: .init(context.attributes, context.state),
+                               paceText: context.state.paceText,
+                               updatedAt: context.state.updatedAt,
+                               isStale: context.isStale)
+                .activityBackgroundTint(WTheme.surface)
+                .activitySystemActionForegroundColor(WTheme.ink)
+                .widgetURL(WidgetEntry(context.attributes, context.state).deepLink)
+        } dynamicIsland: { context in
+            let entry = WidgetEntry(context.attributes, context.state)
+            return DynamicIsland {
+                DynamicIslandExpandedRegion(.leading) {
+                    AccountTitle(entry: entry).padding(.leading, 4)
+                }
+                DynamicIslandExpandedRegion(.trailing) {
+                    Figure(entry: entry, size: 20).padding(.trailing, 4)
+                }
+                DynamicIslandExpandedRegion(.bottom) {
+                    VStack(spacing: 7) {
+                        Meter(fraction: context.state.fraction, height: 9)
+                        HStack {
+                            Caption(context.state.title)
+                            Spacer(minLength: 6)
+                            ResetCountdown(date: context.state.resetsAt)
+                        }
+                    }
+                    .padding(.horizontal, 4)
+                }
+            } compactLeading: {
+                ProviderSymbol(entry: entry, size: 13)
+            } compactTrailing: {
+                Figure(entry: entry, size: 13)
+            } minimal: {
+                Ring(entry: entry, size: 22)
+            }
+            .widgetURL(entry.deepLink)
+        }
+    }
+}
+
+struct LiveActivityBanner: View {
+    let entry: WidgetEntry
+    let paceText: String?
+    let updatedAt: Date
+    let isStale: Bool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 9) {
+            HStack {
+                AccountTitle(entry: entry)
+                Spacer(minLength: 8)
+                AccountFigure(entry: entry, size: 24)
+            }
+            Meter(fraction: entry.fraction ?? 0, height: 10)
+            HStack {
+                if isStale {
+                    Caption("Last read \(updatedAt.formatted(date: .omitted, time: .shortened))")
+                } else {
+                    Caption(paceText ?? entry.headlineTitle ?? entry.providerName)
+                }
+                Spacer(minLength: 8)
+                ResetCountdown(date: entry.resetsAt)
+            }
+        }
+        .padding(16)
+        .opacity(isStale ? 0.6 : 1)
+    }
+}
+
+/// Live `Resets in 1:42:10`; a date once it is more than a day away, where a
+/// running clock would read "73:12:08".
+struct ResetCountdown: View {
+    let date: Date?
+
+    var body: some View {
+        if let date, date > Date() {
+            if date.timeIntervalSinceNow > 86_400 {
+                Caption(WidgetEntry.resetText(date))
+            } else {
+                HStack(spacing: 3) {
+                    Caption("Resets in")
+                    Text(timerInterval: Date()...date, countsDown: true)
+                        .font(WTheme.figure(11))
+                        .foregroundStyle(WTheme.ink)
+                        .lineLimit(1)
+                        .multilineTextAlignment(.trailing)
+                        // A timer text claims all the width it is offered.
+                        .frame(width: date.timeIntervalSinceNow >= 36_000 ? 58 : 51, alignment: .trailing)
+                }
+            }
+        }
     }
 }
 
@@ -1052,6 +1232,20 @@ extension View {
 // MARK: - Model helpers
 
 extension WidgetBoard {
+    /// The one dollar figure a board leads with.
+    struct Money {
+        let title: String
+        let amount: Double
+    }
+
+    /// Credit left when any account holds a balance, else spend this month;
+    /// nil when every account is a plan with percentages only.
+    var money: Money? {
+        if let usdTotal { return Money(title: "Credit left", amount: usdTotal) }
+        if let monthSpend, monthSpend > 0 { return Money(title: "Spent this month", amount: monthSpend) }
+        return nil
+    }
+
     /// The board as it stands at `date`: any window whose reset has passed
     /// reads as freshly reset rather than showing its old load.
     func asOf(_ date: Date) -> WidgetBoard {
@@ -1067,35 +1261,6 @@ extension WidgetBoard {
         return limited + entries.filter { $0.fraction == nil }
     }
 
-    var heroTitle: String {
-        if usdTotal != nil { return "credit" }
-        if monthSpend != nil { return "spend · mtd" }
-        return "openquota"
-    }
-
-    var heroFigure: String {
-        if let usdTotal { return Format.currency(usdTotal) }
-        if let monthSpend { return Format.currency(monthSpend) }
-        if let top = byLoad.first { return top.headlineText ?? "—" }
-        return "—"
-    }
-
-    var heroCaption: String {
-        if usdTotal != nil {
-            if let monthSpend { return "prepaid left · \(Format.currency(monthSpend)) mtd" }
-            return "prepaid left"
-        }
-        if monthSpend != nil { return "spent this month" }
-        return byLoad.first.map { $0.nickname.lowercased() } ?? "no data yet"
-    }
-
-    /// One-clause caption for the narrow small widget.
-    var shortCaption: String {
-        if usdTotal != nil { return "prepaid left" }
-        if monthSpend != nil { return "spent this month" }
-        return byLoad.first.map { $0.nickname.lowercased() } ?? "no data yet"
-    }
-
     var budgetFraction: Double? {
         guard let budget, budget > 0, let monthSpend else { return nil }
         return monthSpend / budget
@@ -1103,18 +1268,28 @@ extension WidgetBoard {
 }
 
 extension WidgetEntry {
+    /// A Live Activity drawn with the same parts as the widgets.
+    init(_ attributes: UsageActivityAttributes, _ state: UsageActivityAttributes.ContentState) {
+        self.init(id: attributes.accountID, nickname: attributes.nickname,
+                  providerName: attributes.providerName, fraction: state.fraction,
+                  tintHex: attributes.tintHex, tintHexDark: attributes.tintHexDark,
+                  symbol: attributes.symbol, headlineText: state.valueText,
+                  headlineTitle: state.title, resetsAt: state.resetsAt)
+    }
+
     func asOf(_ date: Date) -> WidgetEntry {
         var copy = self
         if let reset = resetsAt, reset <= date, fraction != nil {
             copy.fraction = 0
-            copy.headlineText = "reset"
+            copy.headlineText = isPercent ? "0%" : "Reset"
             copy.resetsAt = nil
+            copy.paceText = nil
         }
         copy.windows = windows?.map { window in
             guard let reset = window.resetsAt, reset <= date else { return window }
             var fresh = window
             fresh.fraction = 0
-            fresh.valueText = "reset"
+            fresh.valueText = window.valueText.hasSuffix("%") ? "0%" : "Reset"
             fresh.resetsAt = nil
             return fresh
         }
@@ -1125,39 +1300,41 @@ extension WidgetEntry {
         URL(string: "openquota://account/\(id.uuidString)")!
     }
 
+    var isPercent: Bool { headlineText?.hasSuffix("%") ?? false }
+
+    /// The provider's colour, lifted on dark where the brand is near-black.
+    var tint: Color {
+        guard let tintHex else { return WTheme.inkSecondary }
+        return WTheme.adaptive(light: tintHex, dark: tintHexDark ?? tintHex)
+    }
+
     /// Ink while healthy, amber/red once the headline allowance is at stake.
     var valueColor: Color {
         fraction.map { WTheme.severity($0, calm: WTheme.ink) } ?? WTheme.ink
     }
 
-    /// `credits left · openrouter` — what the headline figure means.
-    var caption: String {
-        let title = (headlineTitle ?? "").lowercased()
-        let provider = providerName.lowercased()
-        if title.isEmpty { return provider }
-        if provider == nickname.lowercased() { return title }
-        return "\(title) · \(provider)"
+    /// Second caption line: the reset, or how much of a money limit is gone.
+    var detail: String? {
+        if let resetsAt { return Self.resetText(resetsAt) }
+        guard let fraction, !isPercent else { return nil }
+        return "\(WTheme.percent(fraction)) used"
     }
-}
 
-extension Format {
-    /// `$1.2k`-style figure for the tiny circular accessory.
-    static func compactCurrency(_ amount: Double) -> String {
-        amount >= 1000 ? String(format: "$%.1fk", amount / 1000) : String(format: "$%.0f", amount)
+    /// `Resets 18:06`, `Resets Mon 09:00`, `Resets 14 Jan`. A clock time stays
+    /// true however long the system keeps the rendered widget around.
+    static func resetText(_ date: Date, now: Date = Date()) -> String {
+        if Calendar.current.isDate(date, inSameDayAs: now) {
+            return "Resets \(date.formatted(date: .omitted, time: .shortened))"
+        }
+        if date.timeIntervalSince(now) < 6 * 86_400 {
+            return "Resets \(date.formatted(.dateTime.weekday(.abbreviated).hour().minute()))"
+        }
+        return "Resets \(date.formatted(.dateTime.day().month(.abbreviated)))"
     }
-}
 
-extension Color {
-    /// Decodes the app's RRGGBB tints for the widget.
-    init?(hex: String?) {
-        guard let hex = hex?.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: "#", with: ""),
-              hex.count == 6,
-              let value = UInt64(hex, radix: 16)
-        else { return nil }
-        self.init(.sRGB,
-                  red: Double((value >> 16) & 0xFF) / 255,
-                  green: Double((value >> 8) & 0xFF) / 255,
-                  blue: Double(value & 0xFF) / 255,
-                  opacity: 1)
+    /// VoiceOver: "Claude Max, 64% used, 5-hour window, Resets 18:06".
+    var spoken: String {
+        let figure = (headlineText ?? "no data") + (isPercent ? " used" : "")
+        return [nickname, figure, headlineTitle, detail].compactMap { $0 }.joined(separator: ", ")
     }
 }

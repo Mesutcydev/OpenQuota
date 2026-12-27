@@ -113,6 +113,7 @@ enum ProviderRegistry {
         CopilotProvider(),
         ZAIProvider(),
         MiniMaxProvider(),
+        AlibabaAccessKeyPlanProvider(),
         ElevenLabsProvider(),
         PoeProvider(),
         // Prepaid balance

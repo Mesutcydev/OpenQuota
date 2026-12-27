@@ -623,7 +623,10 @@ final class AppModel {
             accounts: accounts,
             snapshots: snapshots,
             namer: { ProviderRegistry.descriptor(id: $0).name },
-            tintFor: { ProviderRegistry.descriptor(id: $0).tintHex },
+            styleFor: {
+                let descriptor = ProviderRegistry.descriptor(id: $0)
+                return (descriptor.tintHex, descriptor.tintHexDark, descriptor.symbol)
+            },
             paceFor: { id in self.account(id: id).flatMap { self.pace(for: $0)?.text() } })
         var withSpend = board
         let summary = BoardSummary(accounts: accounts, snapshots: snapshots)
