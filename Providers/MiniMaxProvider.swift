@@ -8,7 +8,7 @@ struct MiniMaxProvider: UsageProvider {
         name: "MiniMax Coding Plan",
         subtitle: "Plan prompts left this window",
         symbol: "waveform.path.ecg",
-        tintHex: "E2416B",
+        tintHex: "F23F5D",
         credentialTitle: "Plan API key",
         credentialHint: "Token Plan key (not pay-as-you-go)",
         extraField: ExtraFieldSpec(

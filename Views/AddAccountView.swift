@@ -152,7 +152,13 @@ struct ConnectFormView: View {
             if let field = descriptor.extraField {
                 Section(field.label) {
                     if field.options.isEmpty {
-                        TextField(field.placeholder, text: $extraValue)
+                        Group {
+                            if field.isSecret {
+                                SecureField(field.placeholder, text: $extraValue)
+                            } else {
+                                TextField(field.placeholder, text: $extraValue)
+                            }
+                        }
                             .textInputAutocapitalization(.never)
                             .autocorrectionDisabled()
                             .keyboardType(field.isURL ? .URL : .default)

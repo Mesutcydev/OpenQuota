@@ -8,10 +8,31 @@ import SwiftUI
 @Observable
 final class AppLock {
     private(set) var isLocked = false
+    @ObservationIgnored private var window: UIWindow?
     private var isAuthenticating = false
 
-    /// Called when the app leaves the foreground: lock immediately, so the
-    /// app switcher snapshot shows the cover rather than the numbers.
+    /// Shows or removes the cover. It has a window of its own because an
+    /// overlay in the root view sits underneath any open sheet or alert.
+    func setCovered(_ covered: Bool, unlock: @escaping () -> Void) {
+        guard covered else {
+            window?.isHidden = true
+            window = nil
+            return
+        }
+        guard window == nil, let scene = UIApplication.shared.connectedScenes
+            .compactMap({ $0 as? UIWindowScene }).first else { return }
+        let cover = UIWindow(windowScene: scene)
+        cover.overrideUserInterfaceStyle = scene.windows.first?.overrideUserInterfaceStyle ?? .unspecified
+        cover.windowLevel = .alert + 1
+        cover.rootViewController = UIHostingController(rootView: LockCover(lock: self, unlock: unlock))
+        cover.accessibilityViewIsModal = true
+        cover.isHidden = false
+        window = cover
+        // The keyboard would stay up in front of the cover.
+        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+    }
+
+    /// Called when the app goes to the background.
     func lockIfEnabled(_ enabled: Bool) {
         if enabled { isLocked = true }
     }
@@ -51,22 +72,28 @@ final class AppLock {
     }
 }
 
+/// Solid, so nothing shows through in the app switcher. The button only
+/// appears once the app is locked; while merely inactive it just hides.
 struct LockCover: View {
+    let lock: AppLock
     let unlock: () -> Void
 
     var body: some View {
         ZStack {
-            Rectangle().fill(.ultraThickMaterial).ignoresSafeArea()
+            Theme.canvas.ignoresSafeArea()
             VStack(spacing: 16) {
                 Image(systemName: "lock.fill")
                     .font(.system(size: 44, weight: .semibold))
                     .foregroundStyle(Theme.brand)
-                Text("Open Quota is locked")
-                    .font(.headline)
-                Button("Unlock with \(AppLock.biometryName)", action: unlock)
-                    .buttonStyle(PrimaryButtonStyle())
-                    .frame(maxWidth: 280)
+                if lock.isLocked {
+                    Text("Open Quota is locked")
+                        .font(.headline)
+                    Button("Unlock with \(AppLock.biometryName)", action: unlock)
+                        .buttonStyle(PrimaryButtonStyle())
+                        .frame(maxWidth: 280)
+                }
             }
         }
+        .fontDesign(.monospaced)
     }
 }

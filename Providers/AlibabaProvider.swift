@@ -17,7 +17,8 @@ struct AlibabaProvider: UsageProvider {
         keyPrefix: "LTAI",
         extraField: ExtraFieldSpec(
             label: "AccessKey Secret",
-            placeholder: "your AccessKey secret"),
+            placeholder: "your AccessKey secret",
+            isSecret: true),
         category: .balance,
         docsURL: URL(string: "https://www.alibabacloud.com/help/en/user-center/developer-reference/api-bssopenapi-2017-12-14-queryaccountbalance"),
         caveat: "Uses Alibaba Cloud BSS OpenAPI, so it needs an AccessKey with "
@@ -115,7 +116,7 @@ struct AlibabaProvider: UsageProvider {
 
         if let credit = JSON.number(payload, "CreditAmount"), credit > 0 {
             metrics.append(UsageMetric(
-                id: "credit", title: "Credit", remaining: credit,
+                id: "credit-line", title: "Credit line", remaining: credit,
                 unit: .usd, currencyCode: currency))
         }
         if let cash = JSON.number(payload, "AvailableCashAmount"), cash > 0, cash != available {

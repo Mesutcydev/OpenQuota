@@ -56,7 +56,7 @@ struct AccountDetailView: View {
                 if points.count >= 2 {
                     HistoryChart(points: points, tint: descriptor.tint,
                                  currencyCode: snapshot?.headline?.currencyCode,
-                                 title: snapshot?.headline?.title ?? "History")
+                                 title: snapshot?.headline?.leadTitle ?? "History")
                 }
 
                 insights(account)
@@ -454,7 +454,7 @@ struct MetricRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.Space.s) {
             HStack(alignment: .firstTextBaseline) {
-                Text(metric.title)
+                Text(metric.leadTitle)
                     .font(.subheadline)
                 Spacer(minLength: 8)
                 Text(MetricText.value(metric, includeLimit: true))
@@ -489,12 +489,23 @@ struct ReplaceKeyView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
     @State private var key = ""
+    @State private var secret = ""
     @State private var isSaving = false
     @State private var errorMessage: String?
     @State private var signingIn = false
 
     private var descriptor: ProviderDescriptor {
         ProviderRegistry.descriptor(id: account.providerID)
+    }
+
+    private var secretField: ExtraFieldSpec? {
+        descriptor.extraField.flatMap { $0.isSecret ? $0 : nil }
+    }
+
+    /// A key pair rotates together, so both halves are needed.
+    private var canSave: Bool {
+        let filled = { (text: String) in !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+        return !isSaving && filled(key) && (secretField == nil || filled(secret))
     }
 
     var body: some View {
@@ -520,6 +531,13 @@ struct ReplaceKeyView: View {
                         .fontDesign(.monospaced)
                         .onSubmit(save)
                     PasteKeyButton(key: $key)
+                    if let secretField {
+                        SecureField(secretField.label, text: $secret)
+                            .textInputAutocapitalization(.never)
+                            .autocorrectionDisabled()
+                            .fontDesign(.monospaced)
+                            .onSubmit(save)
+                    }
                 } header: {
                     Text("New \(descriptor.credentialTitle.lowercased())")
                 } footer: {
@@ -546,7 +564,7 @@ struct ReplaceKeyView: View {
                         ProgressView()
                     } else {
                         Button(role: .confirm, action: save)
-                            .disabled(key.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                            .disabled(!canSave)
                     }
                 }
             }
@@ -566,12 +584,12 @@ struct ReplaceKeyView: View {
     }
 
     private func save() {
-        guard !key.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, !isSaving else { return }
+        guard canSave else { return }
         errorMessage = nil
         isSaving = true
         Task {
             do {
-                try await model.replaceKey(for: account, with: key)
+                try await model.replaceKey(for: account, with: key, extra: secretField == nil ? nil : secret)
                 onReplaced()
                 dismiss()
             } catch {

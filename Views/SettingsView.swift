@@ -2,7 +2,6 @@ import SwiftUI
 
 import CoreTransferable
 import UniformTypeIdentifiers
-import UserNotifications
 
 /// The history export, built only when the share sheet asks for it.
 struct HistoryCSV: Transferable {
@@ -19,6 +18,8 @@ struct SettingsView: View {
     @Environment(Router.self) private var router
     @State private var editingBudget = false
     @State private var showingRecap = false
+    @State private var showingDenied = false
+    @Environment(\.openURL) private var openURL
 
     private var version: String {
         let info = Bundle.main.infoDictionary
@@ -64,40 +65,18 @@ struct SettingsView: View {
                     }
 
                     SettingsGroup(title: "Alerts",
-                                  footer: "Threshold alerts fire at most once a day per account, only for providers "
-                                      + "that report a limit. Reset alerts tell you when a window you were at least "
+                                  footer: "Threshold alerts fire once per limit window, only for providers that "
+                                      + "report a limit. Reset alerts tell you when a window you were at least "
                                       + "half way through resets. Tapping an alert opens that account.") {
                         SettingsRow(symbol: "bell.badge.fill", color: .orange, title: "Threshold alerts") {
-                            Toggle("", isOn: Binding(
-                                get: { model.settings.alertsEnabled },
-                                set: { enabled in
-                                    model.settings.alertsEnabled = enabled
-                                    if enabled { Task { _ = await model.requestAlertPermission() } }
-                                }))
-                                .labelsHidden().tint(Theme.toggleOn)
+                            Toggle("", isOn: alertToggle(\.alertsEnabled)).labelsHidden().tint(Theme.toggleOn)
                         }
                         if model.settings.alertsEnabled {
                             thresholdSlider
                         }
                         SettingsRow(symbol: "arrow.counterclockwise", color: .red, title: "Reset alerts",
                                     showsDivider: false) {
-                            Toggle("", isOn: Binding(
-                                get: { model.settings.resetAlertsEnabled },
-                                set: { enabled in
-                                    model.settings.resetAlertsEnabled = enabled
-                                    if enabled {
-                                        Task {
-                                            if await model.requestAlertPermission() {
-                                                await model.refreshAll()
-                                            } else {
-                                                model.settings.resetAlertsEnabled = false
-                                            }
-                                        }
-                                    } else {
-                                        model.cancelResetAlerts()
-                                    }
-                                }))
-                                .labelsHidden().tint(Theme.toggleOn)
+                            Toggle("", isOn: alertToggle(\.resetAlertsEnabled)).labelsHidden().tint(Theme.toggleOn)
                         }
                     }
 
@@ -132,7 +111,8 @@ struct SettingsView: View {
 
                     if AppLock.isAvailable {
                         SettingsGroup(title: "Security",
-                                      footer: "Locks the app whenever it goes to the background. Widgets still show figures.") {
+                                      footer: "Locks the app whenever you leave it. Home Screen widgets still show figures; on the "
+                                          + "Lock Screen they follow your iPhone’s Face ID & Passcode settings.") {
                             SettingsRow(symbol: "faceid", color: .green, title: "Require \(AppLock.biometryName)",
                                         showsDivider: false) {
                                 Toggle("", isOn: $model.settings.requireUnlock).labelsHidden().tint(Theme.toggleOn)
@@ -216,6 +196,14 @@ struct SettingsView: View {
             }
             .background { CanvasBackground() }
             .navigationTitle("Settings")
+            .alert("Notifications are off", isPresented: $showingDenied) {
+                Button("Open Settings") {
+                    if let url = URL(string: UIApplication.openNotificationSettingsURLString) { openURL(url) }
+                }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text("Allow notifications for Open Quota in iPhone Settings to turn on alerts.")
+            }
             .sheet(isPresented: $editingBudget) {
                 BudgetEditor(title: "Monthly budget", current: model.settings.monthlyBudget) {
                     model.settings.monthlyBudget = $0
@@ -237,15 +225,24 @@ struct SettingsView: View {
         }
     }
 
-    /// A notification toggle that asks for permission when switched on.
+    /// A notification toggle that asks for permission when switched on, and
+    /// goes back off when iOS will not show the alerts.
     private func alertToggle(_ key: WritableKeyPath<Settings, Bool>) -> Binding<Bool> {
         Binding(
             get: { model.settings[keyPath: key] },
             set: { enabled in
                 model.settings[keyPath: key] = enabled
                 if enabled {
-                    Task { _ = try? await UNUserNotificationCenter.current()
-                        .requestAuthorization(options: [.alert, .sound, .badge]) }
+                    Task {
+                        if await !model.requestAlertPermission() {
+                            model.settings[keyPath: key] = false
+                            showingDenied = true
+                        } else if key == \.resetAlertsEnabled {
+                            await model.refreshAll()
+                        }
+                    }
+                } else if key == \.resetAlertsEnabled {
+                    model.cancelResetAlerts()
                 }
             })
     }

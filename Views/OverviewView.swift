@@ -530,7 +530,7 @@ struct ProviderRow: View {
             if let reset = headline.resetsAt, let countdown = Format.countdown(to: reset) {
                 parts.append("↻ \(countdown)")
             } else {
-                parts.append(headline.title.lowercased())
+                parts.append(headline.leadTitle.lowercased())
             }
         }
         return parts.joined(separator: " · ")
@@ -607,9 +607,10 @@ struct ProviderRow: View {
 
     private func limitNote(_ metric: UsageMetric) -> String? {
         if let limit = metric.limit, metric.unit != .percent {
-            return "of \(Format.value(limit, unit: metric.unit, currencyCode: metric.currencyCode))"
+            let of = "of \(Format.value(limit, unit: metric.unit, currencyCode: metric.currencyCode))"
+            return metric.remaining == nil ? of : "left \(of)"
         }
-        return metric.title.lowercased()
+        return metric.leadTitle.lowercased()
     }
 
     private var accessibility: String {

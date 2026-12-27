@@ -9,6 +9,8 @@ struct ExtraFieldSpec: Hashable {
     var label: String
     var placeholder: String
     var isURL: Bool = false
+    /// Masked on entry, kept in the keychain and never shown again.
+    var isSecret: Bool = false
     /// Fixed choices instead of free text (e.g. Moonshot's region).
     var options: [Option] = []
 

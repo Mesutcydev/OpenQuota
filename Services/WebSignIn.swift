@@ -57,21 +57,26 @@ enum WebSignInKind: String, Hashable {
                 sessionNames.contains($0.name) || $0.name.hasPrefix("__Secure-next-auth.session-token")
                     || $0.name == "__Secure-session-token"
             }
-            guard hasSession else { return nil }
-            return mine.map { "\($0.name)=\($0.value)" }.joined(separator: "; ")
+            return hasSession ? cookieHeader(cookies) : nil
         case .alibaba:
             // Only treat the session as established once the real post-login
             // ticket is present; `isg`/`cna` are set by the login page itself
             // and would close the sheet before sign-in completes.
-            guard mine.contains(where: { $0.name == "login_aliyunid_ticket" }) else { return nil }
-            return mine.map { "\($0.name)=\($0.value)" }.joined(separator: "; ")
+            return mine.contains { $0.name == "login_aliyunid_ticket" } ? cookieHeader(cookies) : nil
         }
+    }
+
+    /// Every cookie the service set, as one `Cookie` header.
+    func cookieHeader(_ cookies: [HTTPCookie]) -> String {
+        cookies.filter { $0.domain.hasSuffix(host) }
+            .map { "\($0.name)=\($0.value)" }.joined(separator: "; ")
     }
 }
 
 /// Requests against a provider's web app rather than its API.
 enum WebSession {
-    /// A current mobile Safari user agent. The web apps serve their JSON to
+    /// A desktop Safari user agent: Google hides its sign-in button from embedded
+    /// mobile views. The web apps serve their JSON to
     /// browsers; an unfamiliar agent is more likely to be challenged.
     static let userAgent =
         "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 "
@@ -126,6 +131,27 @@ enum WebSession {
         default:
             return .server(response.statusCode, HTTP.apiMessage(from: data))
         }
+    }
+
+    /// Applies a response's Set-Cookie headers to a stored `Cookie` header:
+    /// rotated values replace old ones and cookies the server expires go.
+    static func renewed(_ header: String, by response: HTTPURLResponse, now: Date = Date()) -> String {
+        guard let fields = response.allHeaderFields as? [String: String], let url = response.url else { return header }
+        var jar = header.components(separatedBy: "; ").map { pair in
+            let parts = pair.split(separator: "=", maxSplits: 1, omittingEmptySubsequences: false).map(String.init)
+            return (name: parts[0], value: parts.count > 1 ? parts[1] : "")
+        }
+        for cookie in HTTPCookie.cookies(withResponseHeaderFields: fields, for: url) {
+            let isExpired = cookie.value.isEmpty || (cookie.expiresDate.map { $0 <= now } ?? false)
+            let index = jar.firstIndex { $0.name == cookie.name }
+            switch (index, isExpired) {
+            case (let index?, true): jar.remove(at: index)
+            case (let index?, false): jar[index].value = cookie.value
+            case (nil, false): jar.append((cookie.name, cookie.value))
+            case (nil, true): break
+            }
+        }
+        return jar.map { "\($0.name)=\($0.value)" }.joined(separator: "; ")
     }
 
     /// Picks a rotated cookie value out of Set-Cookie, if the server sent one.
@@ -518,8 +544,9 @@ private struct SignInWebView: UIViewRepresentable {
                       case .success(let value) = result,
                       let token = value as? String, !token.isEmpty else { return }
                 webView.configuration.websiteDataStore.httpCookieStore.getAllCookies { cookies in
-                    guard let credential = kind.credential(from: cookies) else { return }
-                    self.deliver(credential)
+                    // The page itself says it is signed in, so an unfamiliar
+                    // cookie name is a rename, not a missing session.
+                    self.deliver(kind.credential(from: cookies) ?? kind.cookieHeader(cookies))
                 }
             }
         }

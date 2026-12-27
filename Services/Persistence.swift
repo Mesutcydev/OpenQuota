@@ -74,6 +74,8 @@ enum Persistence {
     }
 
     static func save<T: Encodable>(_ value: T, to file: String) {
+        // Fixtures must never replace the real files.
+        guard !DemoData.isEnabled else { return }
         let folder = directory
         writeQueue.async {
             let encoder = JSONEncoder()

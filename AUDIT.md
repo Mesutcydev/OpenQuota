@@ -1,72 +1,73 @@
-# Open Quota iOS — build and audit (November 2026)
+# Open Quota: audit (December 2026)
 
-Status of the app as built, and what an audit pass across UI, UX, design and
-function turned up.
+What the audit pass changed, what was checked on the simulator, and what is
+still open. Built with Xcode 27.3 against the iOS 26 SDK; deployment target iOS 26.
 
-## Verified working
+## Fixed
 
-- Builds clean against Xcode 27 / iOS 27 SDK, deployment target iOS 18.
-  One benign linker note (AppIntents metadata), **zero code warnings**.
-- Launches and runs on the simulator; process stable.
-- Empty state, dashboard with four connected providers, headline figures,
-  progress bars, reset countdown chips, secondary stat tiles all render.
-- Currency formatting is locale-correct (`$8,82` / `CN¥6,40` on a comma-decimal
-  locale) and per-metric currency works — DeepSeek's CNY balance is not
-  mislabelled as dollars.
-- Accessibility tree exposes real labels, not raw glyph names: "Settings",
-  "Connect a provider", and full card summaries.
+**Secrets**
+- The AccessKey Secret is masked on entry, stored in the Keychain and no longer shown.
+- "Replace key" asks for both halves of an AccessKey pair.
+- Existing accounts move their secrets into the Keychain on first launch.
 
-## Fixed during the audit
+**App lock**
+- The cover is its own window above sheets and alerts, so an open sheet no longer shows through.
+- It also covers the app while it is inactive, so the app switcher never takes a picture of the figures.
 
-**1. Button nested inside a NavigationLink label (function)**
-The dashboard's error card carried a "Try again" button while the whole card
-was the label of a `NavigationLink`. Nested controls inside a link label do not
-reliably receive taps in SwiftUI — the retry was likely dead on the dashboard.
-Retry now lives on the detail screen, where the card is not inside a link;
-pull-to-refresh covers the list case.
+**Alerts**
+- One delivery path for threshold, reset, budget and spike alerts.
+- A sent-stamp is saved only when iOS accepted the notification.
+- Permission is asked at the first alert that is due, and when a budget is saved.
+- If notifications are denied, every alert switch goes back off and an "Open Settings" prompt appears.
+- Threshold alerts fire once per limit window, not once per launch.
+- Background refresh finishes the alert checks.
 
-**2. Stat tiles collapse at accessibility text sizes (UI)**
-Three metrics sat in a fixed `HStack`, so at accessibility Dynamic Type sizes
-they compressed into unreadable slivers. They now stack vertically once
-`dynamicTypeSize.isAccessibilitySize` is true.
+**Spend**
+- Missed days share the rise evenly instead of spiking on the day the app next ran.
+- A new month starts from zero. Last month's readings no longer count toward this month.
+- Monthly totals use `BillingMonth`, so the UTC month and the device month are kept apart.
 
-**3. Keychain read on every render (function)**
-`AccountDetailView` called `KeychainStore.hint(for:)` inline in its body, so a
-keychain syscall ran on every layout pass. Read once into `@State` in `.task`.
+**Keychain**
+- A read while the device is locked before first unlock is no longer reported as a missing key.
 
-**4. No way to rotate a key (UX gap)**
-A rotated key meant deleting the account and losing its history. Added a
-**Replace key** flow that validates the new key against the provider before
-overwriting, keeping history and position.
+**ChatGPT**
+- A rolled session cookie is saved back to the Keychain.
+- Renamed session cookies are accepted.
 
-## Design decisions worth knowing
+**Providers**
+- Anthropic and OpenAI month labels say UTC. OpenAI's day total reads "Today (UTC)".
+- OpenRouter resets at midnight UTC, with weeks starting on Monday.
+- xAI debt is shown as a negative figure. The sign is confirmed in xAI's documentation.
+- The Alibaba Cloud credit line is no longer counted twice.
+- Alibaba Token Plan is listed under plans, not rate limits.
 
-- **Severity colour on the bar, not just the number.** Under 75% uses the
-  provider tint, 75–90% orange, above 90% red — so "nearly out" reads without
-  parsing digits.
-- **Placeholder shaped like real content.** Cards show a redacted skeleton at
-  the size of the eventual value, so nothing jumps when data lands.
-- **One headline per provider.** Everything else is secondary, which keeps four
-  very differently-shaped providers comparable at a glance.
-- **Caveats stated on the connect screen**, not buried — Anthropic and OpenAI
-  both say plainly that subscription quotas are not available.
+**Titles and labels**
+- A figure that is what remains gets "left" in its title ("36% left").
+- The heatmap label respects "Hide amounts".
+- Budget input accepts grouped numbers ("1.000,50" and "1,000.50").
 
-## Still to verify
+**Other**
+- Demo mode never writes saved files, so sample data cannot overwrite a real board.
+- Widgets show the sample board in demo mode.
+- `Services/WatchSync.swift` is removed. There is no watch app.
+- Provider logos replace the old glyphs in the app and widgets. LiteLLM and custom endpoints keep an SF Symbol.
 
-Blocked on machine load, not on the code — this Mac is at load average ~500
-from a concurrent Xcode build in another session, so simulator installs are
-taking upwards of ten minutes.
+## Checked
 
-- Dark mode rendering (colours are token-based and adaptive, but unconfirmed)
-- Accessibility text sizes rendering after fix 2
-- Detail, Settings and Connect screens visually
-- Live provider responses — needs real keys (see README, `verify-endpoints.sh`)
+- `xcodebuild test`: 12 of 12 tests pass, with no compiler warnings.
+- Simulator (iPhone 18 Pro, iOS 26, light and dark):
+  - Home Screen medium widget, with the top right filled and the real Claude mark.
+  - Live Activity card on the Lock Screen and the Dynamic Island compact view.
+  - Widget tap opens the account it shows.
+  - Budget alert prompt, and the "Open Settings" prompt after notifications are denied.
+  - App lock: the cover goes over an open sheet, and after unlock the sheet returns.
+  - Face ID unlock on the simulator (simulated match).
+- Each widget size rendered in light and dark.
 
-## Known limitations, by design
+## Not checked
 
-- **No background refresh.** iOS does not guarantee it, and the Settings screen
-  says so rather than implying live data.
-- **Threshold alerts only fire for providers that report a limit.** Anthropic
-  and OpenAI report spend with no cap, so nothing can be measured against.
-- **Alert dedup is in-memory**, so an app relaunch can re-fire a threshold
-  alert the same day. Minor; worth persisting if it proves annoying.
+- Control Center control on a device.
+- "Replace key" with a real secret.
+- Alerts actually delivered on a device, and the threshold text on a real account.
+- A sideloaded build with a renamed App Group. The unsigned IPA needs a signing tool before it can read the widget data.
+- Lock Screen widgets in dark mode with real data.

@@ -14,6 +14,15 @@ struct BoardSummary {
     /// Ids providers emit for month-to-date spend.
     static let spendIDs: Set<String> = ["spend", "month-cost", "monthly"]
 
+    /// Month-to-date USD spend in a reading, or nil when it reports none or
+    /// was taken in an earlier month — last month's bill is not this month's.
+    static func monthToDate(_ snapshot: UsageSnapshot, now: Date = Date()) -> Double? {
+        guard BillingMonth.utc.isDate(snapshot.fetchedAt, equalTo: now, toGranularity: .month) else { return nil }
+        return snapshot.metrics.first {
+            spendIDs.contains($0.id) && $0.unit == .usd && ($0.currencyCode ?? "USD") == "USD"
+        }?.used
+    }
+
     struct SpendShare: Identifiable {
         var id: UUID { account.id }
         let account: Account
@@ -41,7 +50,8 @@ struct BoardSummary {
         accounts: [Account],
         snapshots: [UUID: UsageSnapshot],
         errors: [UUID: String] = [:],
-        watchFraction: Double = Theme.watchFraction
+        watchFraction: Double = Theme.watchFraction,
+        now: Date = Date()
     ) {
         var spend = 0.0, spendFound = false
         var credit = 0.0, creditFound = false
@@ -57,9 +67,7 @@ struct BoardSummary {
             guard let snapshot = snapshots[account.id] else { continue }
             dates.append(snapshot.fetchedAt)
 
-            if let monthly = snapshot.metrics.first(where: {
-                Self.spendIDs.contains($0.id) && $0.unit == .usd && ($0.currencyCode ?? "USD") == "USD"
-            }), let used = monthly.used {
+            if let used = Self.monthToDate(snapshot, now: now) {
                 spend += used
                 spendFound = true
                 if used > 0 { shares.append(SpendShare(account: account, amount: used)) }

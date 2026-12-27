@@ -50,6 +50,14 @@ struct UsageMetric: Identifiable, Codable, Hashable {
         return min(max(consumed / limit, 0), 1)
     }
 
+    /// The title for `displayValue`. A neutral name such as "Premium requests"
+    /// next to "120 / 300" would read as used when 120 is what is left.
+    var leadTitle: String {
+        guard unit != .percent, remaining != nil, limit != nil else { return title }
+        let saysSo = ["left", "remaining", "available", "balance"].contains { title.lowercased().contains($0) }
+        return saysSo ? title : title + " left"
+    }
+
     /// Value to lead with. Percentages are reported as a share consumed, so
     /// leading with "remaining" there contradicts the bar beside it. Any other
     /// metric leads with `remaining` when it has one, so leave that out where

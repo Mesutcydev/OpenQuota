@@ -21,9 +21,11 @@
 		3163ACD222A9AC64BDFE057B /* OpenQuotaWidgets.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = DAB9BD9E1469F4AE39A610C8 /* OpenQuotaWidgets.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		3DE6BC834B18272085DFDE1E /* Formatting.swift in Sources */ = {isa = PBXBuildFile; fileRef = 55A40284CD240FD7B683FA2C /* Formatting.swift */; };
 		406522F166AD48356240C36A /* AppModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = C4E46B7E00A9717BB7D1FCFD /* AppModel.swift */; };
+		41843D7EFF3CD43BA1D162E8 /* ProviderMark.swift in Sources */ = {isa = PBXBuildFile; fileRef = 97F0BB4675C4142401BA2185 /* ProviderMark.swift */; };
 		44D0D60D004435704EB5E6BD /* WidgetData.swift in Sources */ = {isa = PBXBuildFile; fileRef = 88405C6FC5120BDC73A7EC62 /* WidgetData.swift */; };
 		4774094A32B1C7687E7FBA1D /* ElevenLabsProvider.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1437640D2C808A939A6BE51E /* ElevenLabsProvider.swift */; };
 		4A37347E03204C9760732E17 /* PoeProvider.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8E883B146E6D39756D00DCFD /* PoeProvider.swift */; };
+		4BCEE32B19C7E7A583749DC3 /* AlibabaAccessKeyPlanProvider.swift in Sources */ = {isa = PBXBuildFile; fileRef = F36FC2C6F953D9FC983B2F5D /* AlibabaAccessKeyPlanProvider.swift */; };
 		4C2EABBF62A9A372F5033A49 /* CopilotProvider.swift in Sources */ = {isa = PBXBuildFile; fileRef = E4A58D2113058DFC5E34DDC9 /* CopilotProvider.swift */; };
 		4F551321F5C2B3CFCE89F029 /* Theme.swift in Sources */ = {isa = PBXBuildFile; fileRef = FD873B531E9E17265C410654 /* Theme.swift */; };
 		57D1AC9E28B1A83C8A02C717 /* AlibabaProvider.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2413D01BEA3BD20BDAFBD76F /* AlibabaProvider.swift */; };
@@ -33,8 +35,10 @@
 		6EC3D6332804C6EBF7B984E6 /* OpenQuotaApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 041591206680BDD2550A7C50 /* OpenQuotaApp.swift */; };
 		707D4927EC20C0E0FEC315FE /* UsageProvider.swift in Sources */ = {isa = PBXBuildFile; fileRef = B224ADB54BC8869BE47C8D69 /* UsageProvider.swift */; };
 		70A540061DD28933043E1C03 /* LiveActivities.swift in Sources */ = {isa = PBXBuildFile; fileRef = AE27CB212C8C3FC0F0ED2AC7 /* LiveActivities.swift */; };
+		77076BF73FBB8BA3D3B7A74D /* ProviderMark.swift in Sources */ = {isa = PBXBuildFile; fileRef = 97F0BB4675C4142401BA2185 /* ProviderMark.swift */; };
 		77DA1D4CC9D82F28ABE16E79 /* BackgroundRefresh.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4697CA9117DF97DE1D89DB06 /* BackgroundRefresh.swift */; };
 		78EF4B59259CBDD042859274 /* SharedIntents.swift in Sources */ = {isa = PBXBuildFile; fileRef = AE30429A45CED3C9936A3A42 /* SharedIntents.swift */; };
+		7B2964DEB8CC7D442AB0AD90 /* OpenQuotaTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CCEF3BAC62EA19B93E5725BB /* OpenQuotaTests.swift */; };
 		7C61A905E6716D40468653E5 /* AppLock.swift in Sources */ = {isa = PBXBuildFile; fileRef = 168C0298CDE713DB1B69B65B /* AppLock.swift */; };
 		871CBABB8FE258503A2218E2 /* DeepSeekProvider.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8CD70A17177BAA33D169140D /* DeepSeekProvider.swift */; };
 		895C666DFFAFBB66286534C9 /* Pace.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4D912B616319CABB164E8F3D /* Pace.swift */; };
@@ -43,6 +47,7 @@
 		902B871B0954C80130FAB4D2 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = E9B8F771FE21528BF87189B3 /* Assets.xcassets */; };
 		956404E903DE42001940F4B6 /* Formatting.swift in Sources */ = {isa = PBXBuildFile; fileRef = 55A40284CD240FD7B683FA2C /* Formatting.swift */; };
 		9572EC6B3449473F9D85F043 /* AccountsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 168F97CA86B546C8A892E549 /* AccountsView.swift */; };
+		95C1F90F30B95A8CBA63E9D4 /* Logos.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 8145F52BA8106D2895CE51CE /* Logos.xcassets */; };
 		975E83130C6A14669FC6F668 /* WidgetData.swift in Sources */ = {isa = PBXBuildFile; fileRef = 88405C6FC5120BDC73A7EC62 /* WidgetData.swift */; };
 		997B99C467E79F9747641450 /* DemoData.swift in Sources */ = {isa = PBXBuildFile; fileRef = 36FFF2239DF91FCB71057055 /* DemoData.swift */; };
 		99B899B1F83EB7D246A88FFD /* KeychainStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 21FF8B33B3C8029E4F59F438 /* KeychainStore.swift */; };
@@ -51,6 +56,7 @@
 		9DC3EC04C9CA1837EEED3B44 /* OverviewView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 03C209FD21253AC5764FB911 /* OverviewView.swift */; };
 		A1A227093FB44C0BDED3863E /* Insights.swift in Sources */ = {isa = PBXBuildFile; fileRef = FF491AC58DA225F95150605C /* Insights.swift */; };
 		A44385C3A0493FC0AE30925E /* ChatGPTSubscriptionProvider.swift in Sources */ = {isa = PBXBuildFile; fileRef = D2796CD79BC4604D3FD13363 /* ChatGPTSubscriptionProvider.swift */; };
+		A507198536283C922E75707E /* Logos.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 8145F52BA8106D2895CE51CE /* Logos.xcassets */; };
 		A6CE89142D57F6540A2B3A47 /* MistralProvider.swift in Sources */ = {isa = PBXBuildFile; fileRef = 21507B27FCD085501BE641B4 /* MistralProvider.swift */; };
 		AF48CD85ABC3F3B8E97AC5D0 /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F4AFB3AC8E23CF148B4FACE9 /* SettingsView.swift */; };
 		B490D2139A0FB122D3E9BBF7 /* MiniMaxProvider.swift in Sources */ = {isa = PBXBuildFile; fileRef = 66A8FA9F74DBDEF41981F692 /* MiniMaxProvider.swift */; };
@@ -61,7 +67,6 @@
 		C107D26B51F20002D132212B /* OnboardingView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7B3DB4FA422965E5ADC2AC68 /* OnboardingView.swift */; };
 		C7807A9CBC0AB90E60917E4C /* MoonshotProvider.swift in Sources */ = {isa = PBXBuildFile; fileRef = 916BE068445240505BBCBA7E /* MoonshotProvider.swift */; };
 		C9AE3D23395393C3CBC63677 /* NovitaProvider.swift in Sources */ = {isa = PBXBuildFile; fileRef = 58C0AF43FB884E0AF9DEA155 /* NovitaProvider.swift */; };
-		CF38A26D59566773330009E5 /* WatchSync.swift in Sources */ = {isa = PBXBuildFile; fileRef = 21C7ECE1D9355A762BA21434 /* WatchSync.swift */; };
 		D087E12C91FF992143263DE2 /* Motion.swift in Sources */ = {isa = PBXBuildFile; fileRef = BEBFE34B6EAE6ADF6424BABE /* Motion.swift */; };
 		D6A98D6B1EC136DB3CC96314 /* BoardSummary.swift in Sources */ = {isa = PBXBuildFile; fileRef = A891F3DE6487598A548ECFB8 /* BoardSummary.swift */; };
 		D8297AE7C23C0F61868BC98E /* DeepgramProvider.swift in Sources */ = {isa = PBXBuildFile; fileRef = FC53DD50459C2934DB62FB11 /* DeepgramProvider.swift */; };
@@ -78,6 +83,13 @@
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
+		66BD35E0CDEA8BCE64FE6917 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 2BE9A41103B49A9417CF6D0D /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 5AB1F6678BFAB3082AC902FB;
+			remoteInfo = OpenQuota;
+		};
 		769A1105B077052A4FC28B2E /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
 			containerPortal = 2BE9A41103B49A9417CF6D0D /* Project object */;
@@ -114,7 +126,6 @@
 		18AFA6C30F30D723359062D6 /* OpenRouterProvider.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OpenRouterProvider.swift; sourceTree = "<group>"; };
 		1BE281479245D77168988032 /* OpenAIProvider.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OpenAIProvider.swift; sourceTree = "<group>"; };
 		21507B27FCD085501BE641B4 /* MistralProvider.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MistralProvider.swift; sourceTree = "<group>"; };
-		21C7ECE1D9355A762BA21434 /* WatchSync.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchSync.swift; sourceTree = "<group>"; };
 		21FF8B33B3C8029E4F59F438 /* KeychainStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeychainStore.swift; sourceTree = "<group>"; };
 		22E006C75274D8DB09D16DA1 /* UsageIntents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UsageIntents.swift; sourceTree = "<group>"; };
 		2413D01BEA3BD20BDAFBD76F /* AlibabaProvider.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AlibabaProvider.swift; sourceTree = "<group>"; };
@@ -135,6 +146,7 @@
 		7B3DB4FA422965E5ADC2AC68 /* OnboardingView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OnboardingView.swift; sourceTree = "<group>"; };
 		7DE3A82B20E3F14F1ECF8D3E /* FalProvider.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FalProvider.swift; sourceTree = "<group>"; };
 		80EB7C70EDD0E468CFE22955 /* AccountDetailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AccountDetailView.swift; sourceTree = "<group>"; };
+		8145F52BA8106D2895CE51CE /* Logos.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Logos.xcassets; sourceTree = "<group>"; };
 		876A07EBD9968D180CB14EA7 /* Components.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Components.swift; sourceTree = "<group>"; };
 		88405C6FC5120BDC73A7EC62 /* WidgetData.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WidgetData.swift; sourceTree = "<group>"; };
 		8A4CBF7397AC85B824059FEC /* LiteLLMProvider.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiteLLMProvider.swift; sourceTree = "<group>"; };
@@ -145,6 +157,7 @@
 		9395757337A36E26A95E98FC /* UsageModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UsageModels.swift; sourceTree = "<group>"; };
 		942497830BF0019975C07750 /* FeatherlessProvider.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FeatherlessProvider.swift; sourceTree = "<group>"; };
 		95356D6BCCCE83582BB9A74D /* AnthropicProvider.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AnthropicProvider.swift; sourceTree = "<group>"; };
+		97F0BB4675C4142401BA2185 /* ProviderMark.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProviderMark.swift; sourceTree = "<group>"; };
 		9906E36812E31BAA1C85D4FB /* OpenCodeProvider.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OpenCodeProvider.swift; sourceTree = "<group>"; };
 		A891F3DE6487598A548ECFB8 /* BoardSummary.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BoardSummary.swift; sourceTree = "<group>"; };
 		A96150C4A9A79A1C41AF43B7 /* SplashView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SplashView.swift; sourceTree = "<group>"; };
@@ -157,12 +170,15 @@
 		BEBFE34B6EAE6ADF6424BABE /* Motion.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Motion.swift; sourceTree = "<group>"; };
 		C4E46B7E00A9717BB7D1FCFD /* AppModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppModel.swift; sourceTree = "<group>"; };
 		C8778E0D9735AADD26A03E54 /* RunwayProvider.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RunwayProvider.swift; sourceTree = "<group>"; };
+		CCEF3BAC62EA19B93E5725BB /* OpenQuotaTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OpenQuotaTests.swift; sourceTree = "<group>"; };
 		D2796CD79BC4604D3FD13363 /* ChatGPTSubscriptionProvider.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatGPTSubscriptionProvider.swift; sourceTree = "<group>"; };
+		D6B31C73E9FF25E2B3A393E9 /* OpenQuotaTests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = OpenQuotaTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		DAB9BD9E1469F4AE39A610C8 /* OpenQuotaWidgets.appex */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = "wrapper.app-extension"; path = OpenQuotaWidgets.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		E45CB1748B627274A8DE2D6A /* Ambient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Ambient.swift; sourceTree = "<group>"; };
 		E4A58D2113058DFC5E34DDC9 /* CopilotProvider.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CopilotProvider.swift; sourceTree = "<group>"; };
 		E9B8F771FE21528BF87189B3 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		F06C864D95D24BB31FB2D791 /* XAIProvider.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = XAIProvider.swift; sourceTree = "<group>"; };
+		F36FC2C6F953D9FC983B2F5D /* AlibabaAccessKeyPlanProvider.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AlibabaAccessKeyPlanProvider.swift; sourceTree = "<group>"; };
 		F4AFB3AC8E23CF148B4FACE9 /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
 		F6BF8CA2E6D0A936606BDE8C /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		F77C4B99B28F5566802EBFAD /* AddAccountView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AddAccountView.swift; sourceTree = "<group>"; };
@@ -190,6 +206,7 @@
 			isa = PBXGroup;
 			children = (
 				5B1E1F09A5AE10B1D4C008D6 /* AIMLProvider.swift */,
+				F36FC2C6F953D9FC983B2F5D /* AlibabaAccessKeyPlanProvider.swift */,
 				2413D01BEA3BD20BDAFBD76F /* AlibabaProvider.swift */,
 				45074CBD0FEAC7114EADCA56 /* AlibabaTokenPlanProvider.swift */,
 				95356D6BCCCE83582BB9A74D /* AnthropicProvider.swift */,
@@ -234,7 +251,6 @@
 				AE27CB212C8C3FC0F0ED2AC7 /* LiveActivities.swift */,
 				5BDAA7F136BDA99E5D251A46 /* Persistence.swift */,
 				22E006C75274D8DB09D16DA1 /* UsageIntents.swift */,
-				21C7ECE1D9355A762BA21434 /* WatchSync.swift */,
 				0162A07D990E7B5FA936007C /* WebSignIn.swift */,
 			);
 			path = Services;
@@ -264,6 +280,8 @@
 		728651351AE56D903B7E0223 /* Shared */ = {
 			isa = PBXGroup;
 			children = (
+				8145F52BA8106D2895CE51CE /* Logos.xcassets */,
+				97F0BB4675C4142401BA2185 /* ProviderMark.swift */,
 				AE30429A45CED3C9936A3A42 /* SharedIntents.swift */,
 			);
 			path = Shared;
@@ -289,6 +307,7 @@
 				2CE615968FA7F941E064F63F /* Providers */,
 				4678402D573317FC7EF27BF6 /* Services */,
 				728651351AE56D903B7E0223 /* Shared */,
+				C911D347910DF1F1157BBD36 /* Tests */,
 				159D67E0970FA7FB187994E3 /* Views */,
 				6F10CC4C98B2CFB5DD879851 /* Widgets */,
 				AE3DF70E1C007BDAF9B9324C /* Products */,
@@ -299,6 +318,7 @@
 			isa = PBXGroup;
 			children = (
 				0AAA0108485A3536B39F06E3 /* OpenQuota.app */,
+				D6B31C73E9FF25E2B3A393E9 /* OpenQuotaTests.xctest */,
 				DAB9BD9E1469F4AE39A610C8 /* OpenQuotaWidgets.appex */,
 			);
 			name = Products;
@@ -315,6 +335,14 @@
 				9395757337A36E26A95E98FC /* UsageModels.swift */,
 			);
 			path = Models;
+			sourceTree = "<group>";
+		};
+		C911D347910DF1F1157BBD36 /* Tests */ = {
+			isa = PBXGroup;
+			children = (
+				CCEF3BAC62EA19B93E5725BB /* OpenQuotaTests.swift */,
+			);
+			path = Tests;
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
@@ -345,6 +373,7 @@
 			buildConfigurationList = 7BA30AF1EA32E705F3C3526A /* Build configuration list for PBXNativeTarget "OpenQuotaWidgets" */;
 			buildPhases = (
 				00A4D08C378CD0BC96A9DA6A /* Sources */,
+				5BC0AB9C79A4DD36CDF083BF /* Resources */,
 			);
 			buildRules = (
 			);
@@ -356,6 +385,24 @@
 			productName = OpenQuotaWidgets;
 			productReference = DAB9BD9E1469F4AE39A610C8 /* OpenQuotaWidgets.appex */;
 			productType = "com.apple.product-type.app-extension";
+		};
+		C2D1B96CD9C8904363CB2BD4 /* OpenQuotaTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = BFAD910C8B603DAB56149E06 /* Build configuration list for PBXNativeTarget "OpenQuotaTests" */;
+			buildPhases = (
+				6D94AF1A2F0B285736CE983D /* Sources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				B62AC1EE6245EF601FEEBD05 /* PBXTargetDependency */,
+			);
+			name = OpenQuotaTests;
+			packageProductDependencies = (
+			);
+			productName = OpenQuotaTests;
+			productReference = D6B31C73E9FF25E2B3A393E9 /* OpenQuotaTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
 		};
 /* End PBXNativeTarget section */
 
@@ -370,6 +417,9 @@
 						ProvisioningStyle = Automatic;
 					};
 					9503E14D322FC6310636A315 = {
+						ProvisioningStyle = Automatic;
+					};
+					C2D1B96CD9C8904363CB2BD4 = {
 						ProvisioningStyle = Automatic;
 					};
 				};
@@ -390,16 +440,26 @@
 			targets = (
 				5AB1F6678BFAB3082AC902FB /* OpenQuota */,
 				9503E14D322FC6310636A315 /* OpenQuotaWidgets */,
+				C2D1B96CD9C8904363CB2BD4 /* OpenQuotaTests */,
 			);
 		};
 /* End PBXProject section */
 
 /* Begin PBXResourcesBuildPhase section */
+		5BC0AB9C79A4DD36CDF083BF /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				95C1F90F30B95A8CBA63E9D4 /* Logos.xcassets in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		A5A99F412957675795394ADC /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
 				902B871B0954C80130FAB4D2 /* Assets.xcassets in Resources */,
+				A507198536283C922E75707E /* Logos.xcassets in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -411,6 +471,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				3DE6BC834B18272085DFDE1E /* Formatting.swift in Sources */,
+				41843D7EFF3CD43BA1D162E8 /* ProviderMark.swift in Sources */,
 				78EF4B59259CBDD042859274 /* SharedIntents.swift in Sources */,
 				25478C215FF3A1CEC5CAF094 /* UsageModels.swift in Sources */,
 				975E83130C6A14669FC6F668 /* WidgetData.swift in Sources */,
@@ -426,6 +487,7 @@
 				2C30AC70C3632BB9AA3BC9C6 /* AccountDetailView.swift in Sources */,
 				9572EC6B3449473F9D85F043 /* AccountsView.swift in Sources */,
 				1349006FD53A084BF34BAF17 /* AddAccountView.swift in Sources */,
+				4BCEE32B19C7E7A583749DC3 /* AlibabaAccessKeyPlanProvider.swift in Sources */,
 				57D1AC9E28B1A83C8A02C717 /* AlibabaProvider.swift in Sources */,
 				5FA72E1A572E0E4F9F26EA7F /* AlibabaTokenPlanProvider.swift in Sources */,
 				9ADAE0C467700E27E69FACC9 /* Ambient.swift in Sources */,
@@ -466,6 +528,7 @@
 				895C666DFFAFBB66286534C9 /* Pace.swift in Sources */,
 				E1F58BE6C530C5449E3D6AF4 /* Persistence.swift in Sources */,
 				4A37347E03204C9760732E17 /* PoeProvider.swift in Sources */,
+				77076BF73FBB8BA3D3B7A74D /* ProviderMark.swift in Sources */,
 				0C58102252A86A1D3213E104 /* RateLimitProvider.swift in Sources */,
 				F123377068C385F6F52CDEA3 /* RunwayProvider.swift in Sources */,
 				AF48CD85ABC3F3B8E97AC5D0 /* SettingsView.swift in Sources */,
@@ -478,11 +541,18 @@
 				FB1F65A997C0A03D985CD3D1 /* UsageModels.swift in Sources */,
 				707D4927EC20C0E0FEC315FE /* UsageProvider.swift in Sources */,
 				F07B0602E29B4C8D6D9091B4 /* VeniceProvider.swift in Sources */,
-				CF38A26D59566773330009E5 /* WatchSync.swift in Sources */,
 				0857D610106F12C4D8AE0B7F /* WebSignIn.swift in Sources */,
 				44D0D60D004435704EB5E6BD /* WidgetData.swift in Sources */,
 				B7C8132F3D0F359DF29E824F /* XAIProvider.swift in Sources */,
 				EC6E01D51BF306DC36EFBC0B /* ZAIProvider.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		6D94AF1A2F0B285736CE983D /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				7B2964DEB8CC7D442AB0AD90 /* OpenQuotaTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -493,6 +563,11 @@
 			isa = PBXTargetDependency;
 			target = 9503E14D322FC6310636A315 /* OpenQuotaWidgets */;
 			targetProxy = 769A1105B077052A4FC28B2E /* PBXContainerItemProxy */;
+		};
+		B62AC1EE6245EF601FEEBD05 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 5AB1F6678BFAB3082AC902FB /* OpenQuota */;
+			targetProxy = 66BD35E0CDEA8BCE64FE6917 /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
 
@@ -532,7 +607,7 @@
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				CODE_SIGN_STYLE = Automatic;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 8;
+				CURRENT_PROJECT_VERSION = 10;
 				DEBUG_INFORMATION_FORMAT = dwarf;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
 				ENABLE_TESTABILITY = YES;
@@ -552,7 +627,7 @@
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
-				MARKETING_VERSION = 1.1.2;
+				MARKETING_VERSION = 1.2.0;
 				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
 				MTL_FAST_MATH = YES;
 				ONLY_ACTIVE_ARCH = YES;
@@ -562,6 +637,23 @@
 				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
 				SWIFT_STRICT_CONCURRENCY = minimal;
 				SWIFT_VERSION = 5.0;
+			};
+			name = Debug;
+		};
+		14398619CA37830A581216E1 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = ai.openquota.app.tests;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/OpenQuota.app/OpenQuota";
 			};
 			name = Debug;
 		};
@@ -579,6 +671,23 @@
 				PRODUCT_BUNDLE_IDENTIFIER = ai.openquota.app.widgets;
 				SDKROOT = iphoneos;
 				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Release;
+		};
+		5217FA30DBC3366777FFF33F /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = ai.openquota.app.tests;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/OpenQuota.app/OpenQuota";
 			};
 			name = Release;
 		};
@@ -617,7 +726,7 @@
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				CODE_SIGN_STYLE = Automatic;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 8;
+				CURRENT_PROJECT_VERSION = 10;
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
 				ENABLE_NS_ASSERTIONS = NO;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
@@ -631,7 +740,7 @@
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
-				MARKETING_VERSION = 1.1.2;
+				MARKETING_VERSION = 1.2.0;
 				MTL_ENABLE_DEBUG_INFO = NO;
 				MTL_FAST_MATH = YES;
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -722,6 +831,15 @@
 			buildConfigurations = (
 				6C146921C0C341602DA097B0 /* Debug */,
 				D13E54C38A12A1573B41F53C /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		BFAD910C8B603DAB56149E06 /* Build configuration list for PBXNativeTarget "OpenQuotaTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				14398619CA37830A581216E1 /* Debug */,
+				5217FA30DBC3366777FFF33F /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Debug;

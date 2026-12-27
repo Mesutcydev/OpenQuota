@@ -19,6 +19,7 @@ struct OpenQuotaWidgets: WidgetBundle {
         ProvidersWidget()
         AccountWidget()
         UsageLiveActivity()
+        OpenControl()
     }
 }
 
@@ -172,16 +173,8 @@ struct ProviderSymbol: View {
     var size: CGFloat
 
     var body: some View {
-        Group {
-            if let symbol = entry.symbol {
-                Image(systemName: symbol)
-            } else {
-                Text(entry.providerName.prefix(1))
-            }
-        }
-        .font(.system(size: size, weight: .semibold))
-        .foregroundStyle(mode == .fullColor ? entry.tint : .primary)
-        .accessibilityHidden(true)
+        ProviderMark(providerID: entry.providerID, symbol: entry.symbol, size: size)
+            .foregroundStyle(mode == .fullColor ? entry.tint : .primary)
     }
 }
 
@@ -194,7 +187,7 @@ struct Glyph: View {
         RoundedRectangle(cornerRadius: size * 0.28, style: .continuous)
             .fill(entry.tint.opacity(0.15))
             .frame(width: size, height: size)
-            .overlay { ProviderSymbol(entry: entry, size: size * 0.48) }
+            .overlay { ProviderSymbol(entry: entry, size: size * 0.6) }
     }
 }
 
@@ -215,7 +208,7 @@ struct Ring: View {
                     .rotationEffect(.degrees(-90))
                     .widgetAccentable()
             }
-            ProviderSymbol(entry: entry, size: size * 0.32)
+            ProviderSymbol(entry: entry, size: size * 0.4)
         }
         .padding(width / 2)
         .frame(width: size, height: size)
@@ -280,8 +273,7 @@ struct AccountRow: View {
         Link(destination: entry.deepLink) {
             VStack(spacing: 5) {
                 HStack(spacing: 4) {
-                    ProviderSymbol(entry: entry, size: 10)
-                        .frame(width: 14)
+                    ProviderSymbol(entry: entry, size: 13)
                     Text(entry.nickname)
                         .font(.system(size: 12, weight: .semibold))
                         .foregroundStyle(WTheme.ink)
@@ -464,7 +456,7 @@ struct BoardView: View {
             let lone = board.entries.count == 1 && board.money == nil
             switch family {
             case .systemSmall where lone: AccountSmall(entry: board.entries[0])
-            case .systemMedium where lone: AccountMedium(entry: board.entries[0])
+            case .systemMedium where lone: AccountMedium(entry: board.entries[0], updatedAt: board.updatedAt)
             case .systemSmall: SmallBoard(board: board)
             case .systemMedium: MediumBoard(board: board)
             case .systemLarge: LargeBoard(board: board)
@@ -670,7 +662,11 @@ struct InlineAccessory: View {
     let entry: WidgetEntry
 
     var body: some View {
-        Label("\(entry.nickname) \(entry.headlineText ?? "—")", systemImage: entry.symbol ?? "gauge")
+        Label {
+            Text("\(entry.nickname) \(entry.headlineText ?? "—")")
+        } icon: {
+            ProviderMark.logo(entry.providerID) ?? Image(systemName: entry.symbol ?? "gauge")
+        }
     }
 }
 
@@ -959,7 +955,7 @@ struct AccountConfigView: View {
             if let entry {
                 switch family {
                 case .systemSmall: AccountSmall(entry: entry)
-                case .systemMedium: AccountMedium(entry: entry)
+                case .systemMedium: AccountMedium(entry: entry, updatedAt: board.updatedAt)
                 case .accessoryInline: InlineAccessory(entry: entry)
                 case .accessoryCircular: CircularAccessory(entry: entry)
                 default: AccountRectangular(entry: entry)
@@ -1025,46 +1021,21 @@ struct AccountSmall: View {
     }
 }
 
-/// Medium: the headline on the left and the account's other limits on the
-/// right, or the headline alone across the full width.
+/// Medium: two full-height columns. The headline sits on the left and the
+/// account's other limits run down the right from the top edge; without other
+/// limits the right column says when the headline resets and how it is pacing.
 struct AccountMedium: View {
     let entry: WidgetEntry
+    let updatedAt: Date
 
     /// The headline window leads the list and is already the big figure.
     private var others: [WidgetWindow] { Array((entry.windows ?? []).dropFirst().prefix(3)) }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            HStack {
-                AccountTitle(entry: entry)
-                Spacer(minLength: 6)
-                RefreshButton()
-            }
-            Spacer(minLength: 6)
-            if others.isEmpty { wide } else { split }
-        }
-        .padding(WTheme.inset)
-    }
-
-    private var wide: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            AccountFigure(entry: entry)
-            if let fraction = entry.fraction {
-                Meter(fraction: fraction, height: 11)
-                    .padding(.top, 4)
-                    .padding(.bottom, 8)
-            }
-            HStack {
-                Caption(entry.headlineTitle ?? entry.providerName)
-                Spacer(minLength: 6)
-                if let note = entry.paceText ?? entry.detail { Caption(note) }
-            }
-        }
-    }
-
-    private var split: some View {
-        HStack(alignment: .bottom, spacing: 18) {
+        HStack(spacing: 18) {
             VStack(alignment: .leading, spacing: 0) {
+                AccountTitle(entry: entry)
+                Spacer(minLength: 4)
                 AccountFigure(entry: entry)
                 if let fraction = entry.fraction {
                     Meter(fraction: fraction, height: 9)
@@ -1072,33 +1043,88 @@ struct AccountMedium: View {
                         .padding(.bottom, 7)
                 }
                 Caption(entry.headlineTitle ?? entry.providerName)
-                if let detail = entry.detail { Caption(detail) }
+                if !others.isEmpty, let detail = entry.detail { Caption(detail) }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(entry.spoken)
 
-            VStack(spacing: 9) {
-                ForEach(others) { WindowMeter(window: $0) }
+            VStack(alignment: .leading, spacing: 0) {
+                if others.isEmpty {
+                    facts
+                } else {
+                    // Three meters fill the column; fewer leave room for resets.
+                    VStack(spacing: others.count > 2 ? 8 : 10) {
+                        ForEach(others) { WindowMeter(window: $0, showsReset: others.count < 3) }
+                    }
+                }
+                Spacer(minLength: 4)
+                HStack {
+                    Caption("Updated \(updatedAt.formatted(date: .omitted, time: .shortened))")
+                    Spacer(minLength: 4)
+                    RefreshButton()
+                }
             }
-            .frame(maxWidth: .infinity)
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
+        .padding(WTheme.inset)
+    }
+
+    private var facts: some View {
+        VStack(alignment: .leading, spacing: 9) {
+            Fact(title: "Provider", value: entry.providerName)
+            if let resetsAt = entry.resetsAt {
+                Fact(title: "Resets", value: WidgetEntry.resetTime(resetsAt))
+            } else if let detail = entry.detail {
+                Fact(title: "Limit", value: detail)
+            }
+            if let pace = entry.paceText {
+                // "At this pace, empty tomorrow" under its own title.
+                Fact(title: "At this pace", value: pace.replacingOccurrences(of: "At this pace, ", with: ""))
+            }
+        }
+    }
+}
+
+/// A caption over its value.
+struct Fact: View {
+    let title: String
+    let value: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 1) {
+            Caption(title)
+            Text(value)
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(WTheme.ink)
+                .lineLimit(1)
+                .minimumScaleFactor(0.75)
+        }
+        .accessibilityElement(children: .combine)
     }
 }
 
 /// A secondary limit as a labelled meter.
 struct WindowMeter: View {
     let window: WidgetWindow
+    var showsReset = false
 
     var body: some View {
-        VStack(spacing: 4) {
+        VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 4) {
-                Caption(window.title)
+                Text(window.title)
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(WTheme.ink)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.85)
                 Spacer(minLength: 4)
                 Text(window.valueText)
-                    .font(WTheme.figure(11))
+                    .font(WTheme.figure(12))
                     .foregroundStyle(WTheme.severity(window.fraction, calm: WTheme.ink))
                     .lineLimit(1)
             }
             Meter(fraction: window.fraction)
+            if showsReset, let resetsAt = window.resetsAt { Caption(WidgetEntry.resetText(resetsAt)) }
         }
         .accessibilityElement(children: .combine)
     }
@@ -1117,6 +1143,21 @@ struct AccountRectangular: View {
                 .lineLimit(1)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+    }
+}
+
+// MARK: - Control
+
+/// Opens the app from Control Center, the Lock Screen or the Action button.
+struct OpenControl: ControlWidget {
+    var body: some ControlWidgetConfiguration {
+        StaticControlConfiguration(kind: "OpenQuotaOpen") {
+            ControlWidgetButton(action: OpenOverviewIntent()) {
+                Label("Open Quota", systemImage: "gauge.with.dots.needle.67percent")
+            }
+        }
+        .displayName("Open Quota")
+        .description("Opens your usage overview.")
     }
 }
 
@@ -1155,7 +1196,7 @@ struct UsageLiveActivity: Widget {
                     .padding(.horizontal, 4)
                 }
             } compactLeading: {
-                ProviderSymbol(entry: entry, size: 13)
+                ProviderSymbol(entry: entry, size: 16)
             } compactTrailing: {
                 Figure(entry: entry, size: 13)
             } minimal: {
@@ -1224,8 +1265,10 @@ struct ResetCountdown: View {
 
 extension View {
     /// The widget canvas: the app's plain card surface — no tint wash.
+    /// Balances are private: a locked iPhone redacts them when its Face ID &
+    /// Passcode settings keep widgets hidden.
     func widgetCanvas() -> some View {
-        containerBackground(for: .widget) { WTheme.surface }
+        privacySensitive().containerBackground(for: .widget) { WTheme.surface }
     }
 }
 
@@ -1273,7 +1316,7 @@ extension WidgetEntry {
         self.init(id: attributes.accountID, nickname: attributes.nickname,
                   providerName: attributes.providerName, fraction: state.fraction,
                   tintHex: attributes.tintHex, tintHexDark: attributes.tintHexDark,
-                  symbol: attributes.symbol, headlineText: state.valueText,
+                  providerID: attributes.providerID, symbol: attributes.symbol, headlineText: state.valueText,
                   headlineTitle: state.title, resetsAt: state.resetsAt)
     }
 
@@ -1322,14 +1365,16 @@ extension WidgetEntry {
 
     /// `Resets 18:06`, `Resets Mon 09:00`, `Resets 14 Jan`. A clock time stays
     /// true however long the system keeps the rendered widget around.
-    static func resetText(_ date: Date, now: Date = Date()) -> String {
+    static func resetText(_ date: Date, now: Date = Date()) -> String { "Resets \(resetTime(date, now: now))" }
+
+    static func resetTime(_ date: Date, now: Date = Date()) -> String {
         if Calendar.current.isDate(date, inSameDayAs: now) {
-            return "Resets \(date.formatted(date: .omitted, time: .shortened))"
+            return date.formatted(date: .omitted, time: .shortened)
         }
         if date.timeIntervalSince(now) < 6 * 86_400 {
-            return "Resets \(date.formatted(.dateTime.weekday(.abbreviated).hour().minute()))"
+            return date.formatted(.dateTime.weekday(.abbreviated).hour().minute())
         }
-        return "Resets \(date.formatted(.dateTime.day().month(.abbreviated)))"
+        return date.formatted(.dateTime.day().month(.abbreviated))
     }
 
     /// VoiceOver: "Claude Max, 64% used, 5-hour window, Resets 18:06".

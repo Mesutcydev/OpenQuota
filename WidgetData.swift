@@ -22,7 +22,8 @@ struct WidgetEntry: Codable, Hashable, Identifiable {
     var tintHex: String? = nil
     /// Lifted variant for dark mode, for near-black brands.
     var tintHexDark: String? = nil
-    /// The provider's SF Symbol.
+    /// Names the provider's logo; `symbol` stands in when there is none.
+    var providerID: String? = nil
     var symbol: String? = nil
     /// The account's headline figure, preformatted by the app.
     var headlineText: String? = nil
@@ -74,7 +75,7 @@ struct WidgetBoard: Codable, Hashable {
                 : (metric.displayValue.map {
                     Format.value($0, unit: metric.unit, currencyCode: metric.currencyCode)
                 } ?? "\(Int((fraction * 100).rounded()))%")
-            return WidgetWindow(id: metric.id, title: metric.title, fraction: fraction,
+            return WidgetWindow(id: metric.id, title: metric.leadTitle, fraction: fraction,
                                 valueText: value, resetsAt: metric.resetsAt)
         }
     }
@@ -105,13 +106,14 @@ struct WidgetBoard: Codable, Hashable {
                 fraction: headline?.fraction,
                 tintHex: style?.tint,
                 tintHexDark: style?.tintDark,
+                providerID: account.providerID,
                 symbol: style?.symbol,
                 headlineText: headline.flatMap { metric in
                     metric.displayValue.map {
                         Format.value($0, unit: metric.unit, currencyCode: metric.currencyCode)
                     }
                 },
-                headlineTitle: headline?.title,
+                headlineTitle: headline?.leadTitle,
                 paceText: paceFor(account.id),
                 resetsAt: headline?.resetsAt,
                 windows: Self.windows(snapshot))
@@ -161,7 +163,7 @@ enum WidgetStore {
             entries: [
                 WidgetEntry(
                     id: UUID(), nickname: "Claude Max", providerName: "Claude",
-                    creditLeft: nil, fraction: 0.64, tintHex: "D97757", symbol: "sparkle",
+                    creditLeft: nil, fraction: 0.64, tintHex: "D97757", providerID: "claude-plan",
                     headlineText: "64%", headlineTitle: "5-hour window",
                     resetsAt: now.addingTimeInterval(2 * 3600 + 840),
                     windows: [
@@ -172,21 +174,23 @@ enum WidgetStore {
                     ]),
                 WidgetEntry(
                     id: UUID(), nickname: "Personal key", providerName: "OpenRouter",
-                    creditLeft: 8.82, fraction: 0.82, tintHex: "6366F1", symbol: "arrow.triangle.branch",
+                    creditLeft: 8.82, fraction: 0.82, tintHex: "18181B", tintHexDark: "C8FF00",
+                    providerID: "openrouter",
                     headlineText: Format.currency(8.82), headlineTitle: "Credits left",
                     windows: [WidgetWindow(id: "credit", title: "Credit used", fraction: 0.82,
                                            valueText: Format.currency(8.82), resetsAt: nil)]),
                 WidgetEntry(
                     id: UUID(), nickname: "Codex", providerName: "ChatGPT",
-                    creditLeft: nil, fraction: 0.93, tintHex: "10A37F",
-                    symbol: "bubble.left.and.text.bubble.right",
+                    creditLeft: nil, fraction: 0.93, tintHex: "0D0D0D", tintHexDark: "F2F2F4",
+                    providerID: "chatgpt-plan",
                     headlineText: "93%", headlineTitle: "Weekly limit",
                     resetsAt: now.addingTimeInterval(86400 + 3600),
                     windows: [WidgetWindow(id: "7d", title: "Weekly limit", fraction: 0.93, valueText: "93%",
                                            resetsAt: now.addingTimeInterval(86400 + 3600))]),
                 WidgetEntry(
                     id: UUID(), nickname: "Novita AI", providerName: "Novita AI",
-                    creditLeft: 100.00, fraction: nil, tintHex: "7C3AED", symbol: "sparkles.rectangle.stack",
+                    creditLeft: 100.00, fraction: nil, tintHex: "0E9F57", tintHexDark: "23D57C",
+                    providerID: "novita",
                     headlineText: Format.currency(100), headlineTitle: "Balance"),
             ],
             usdTotal: 108.82,

@@ -142,7 +142,7 @@ struct AccountRow: View {
                         SegmentedMeter(fraction: fraction, height: 6, segment: 4, gap: 2)
                             .frame(width: 70)
                     } else {
-                        Text(headline.title.lowercased())
+                        Text(headline.leadTitle.lowercased())
                             .font(.mono(.caption2))
                             .foregroundStyle(Theme.inkTertiary)
                             .lineLimit(1)

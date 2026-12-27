@@ -35,6 +35,7 @@ struct OpenQuotaApp: App {
                 BackgroundRefresh.schedule(enabled: model.settings.backgroundRefresh)
             }
             await model.refreshAll()
+            await model.finishAlerts()
         }
     }
 }
@@ -97,6 +98,12 @@ struct RootView: View {
     @State private var showSplash = true
     @State private var showOnboarding = false
 
+    /// Covered while locked, and whenever the app is not in front — the app
+    /// switcher takes its picture before the app reaches the background.
+    private var isCovered: Bool {
+        model.settings.requireUnlock && (lock.isLocked || scenePhase != .active)
+    }
+
     var body: some View {
         @Bindable var router = router
 
@@ -128,13 +135,9 @@ struct RootView: View {
             AddAccountView().fontDesign(.monospaced)
                 .environment(\.oledBlack, model.settings.oledBlack)
         }
-        .overlay {
-            if lock.isLocked {
-                LockCover { Task { await lock.unlock(enabled: model.settings.requireUnlock) } }
-                    .transition(.opacity)
-            }
+        .onChange(of: isCovered, initial: true) { _, covered in
+            lock.setCovered(covered) { Task { await lock.unlock(enabled: model.settings.requireUnlock) } }
         }
-        .animation(.easeOut(duration: 0.2), value: lock.isLocked)
         .overlay {
             if showOnboarding {
                 OnboardingView(isRevealed: !showSplash) { connect in finishOnboarding(connect: connect) }

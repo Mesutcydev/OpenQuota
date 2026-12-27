@@ -10,8 +10,8 @@ struct XAIProvider: UsageProvider {
         name: "xAI",
         subtitle: "Prepaid credit balance",
         symbol: "x.circle",
-        tintHex: "7C8597",
-        tintHexDark: "B4BCCB",
+        tintHex: "0A0A0A",
+        tintHexDark: "F2F2F4",
         credentialTitle: "Management API key",
         credentialHint: "management key, not an inference key",
         keyPrefix: nil,
@@ -35,9 +35,9 @@ struct XAIProvider: UsageProvider {
         guard let balance = try? decoder.decode(Balance.self, from: data),
               let cents = balance.total?.val.flatMap(Double.init)
         else { return nil }
-        // Prepaid credit is reported as a negative ledger value (money the
-        // team is owed); show its magnitude.
-        return abs(cents) / 100
+        // The ledger is from xAI's side: purchases are negative, spending is
+        // positive. Credit is the opposite sign, and a debt stays negative.
+        return cents == 0 ? 0 : -cents / 100
     }
 
     func fetch(key: String, extra: String?) async throws -> ProviderReading {

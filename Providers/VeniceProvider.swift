@@ -7,7 +7,7 @@ struct VeniceProvider: UsageProvider {
         name: "Venice.ai",
         subtitle: "USD balance and daily DIEM allowance",
         symbol: "building.columns",
-        tintHex: "D9452B",
+        tintHex: "E05A2D",
         category: .balance,
         docsURL: URL(string: "https://venice.ai/settings/api"))
 

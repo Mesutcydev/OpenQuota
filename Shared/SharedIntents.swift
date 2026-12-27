@@ -53,5 +53,6 @@ struct UsageActivityAttributes: ActivityAttributes {
     var tintHex: String
     /// Optional so an activity started by an older build still decodes.
     var tintHexDark: String?
+    var providerID: String?
     var symbol: String?
 }

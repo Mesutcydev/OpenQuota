@@ -3,7 +3,8 @@ import Foundation
 /// Debug-only fixtures, enabled with the `OQ_DEMO=1` environment variable.
 ///
 /// This exists so every screen and state can be rendered and inspected
-/// without a live provider key. Nothing here touches the keychain or disk.
+/// without a live provider key. Nothing here touches the keychain or the
+/// saved files; widgets do show the fixtures until the next real refresh.
 enum DemoData {
     static var isEnabled: Bool {
         ProcessInfo.processInfo.environment["OQ_DEMO"] == "1"

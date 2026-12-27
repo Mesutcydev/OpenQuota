@@ -33,7 +33,8 @@ struct AlibabaAccessKeyPlanProvider: UsageProvider {
         keyPrefix: "LTAI",
         extraField: ExtraFieldSpec(
             label: "AccessKey Secret",
-            placeholder: "Alibaba Cloud AccessKey Secret"),
+            placeholder: "Alibaba Cloud AccessKey Secret",
+            isSecret: true),
         category: .plan,
         docsURL: URL(string: "https://www.alibabacloud.com/help/en/model-studio/token-plan-usage-quota"),
         caveat: "Reads the plan's windows from Alibaba's console gateway with "
